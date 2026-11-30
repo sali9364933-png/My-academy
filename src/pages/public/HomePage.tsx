@@ -261,7 +261,7 @@ export function HomePage() {
                 মায়ের দোয়া একাডেমি — বিজ্ঞান শিক্ষায় উৎকর্ষ ও সুশৃঙ্খল একাডেমিক পরিচালনা।
               </p>
             </div>
-            <div className="lg:col-span-7 space-y-4 text-sm sm:text-base text-slate-300 leading-relaxed">
+            <div className="lg:col-span-7 space-y-5 text-sm sm:text-base text-slate-300 leading-relaxed">
               <p>
                 Maayer Doya Academy provides focused, syllabus-aligned coaching for SSC and HSC
                 science students. Every cohort follows a transparent class routine, receives
@@ -273,6 +273,30 @@ export function HomePage() {
                 student connected exclusively to their assigned academic batch under direct teacher
                 supervision.
               </p>
+
+              {/* Lead Teacher / Sir Spotlight Card */}
+              <div className="rounded-2xl border border-[#22D3EE]/30 bg-[#0D1525] p-5 flex flex-col sm:flex-row items-center sm:items-start gap-5">
+                <img
+                  src="/assets/aistudio/1796057166386_7bb98cc5.jpg"
+                  alt="Sir Robin — Senior Science Instructor at Maayer Doya Academy"
+                  className="h-28 w-28 sm:h-32 sm:w-32 rounded-2xl object-cover object-top border border-[#22D3EE]/40 shrink-0 shadow-lg"
+                />
+                <div className="text-center sm:text-left space-y-1.5">
+                  <p className="text-xs font-medium text-[#22D3EE]">
+                    Academy Instructor · একাডেমির শিক্ষক (স্যার)
+                  </p>
+                  <h3 className="font-display text-xl font-bold text-white">
+                    Sir Robin <span className="font-bengali text-base font-semibold text-slate-300">(রবিন স্যার)</span>
+                  </h3>
+                  <p className="text-xs font-medium text-[#A855F7]">
+                    Physics, Chemistry &amp; Science Mentor · SSC &amp; HSC
+                  </p>
+                  <p className="font-bengali text-xs sm:text-sm text-slate-300 leading-relaxed pt-1">
+                    সহজ ব্যাখ্যা, বাস্তব উদাহরণ এবং নিয়মিত গাইডলাইনের মাধ্যমে বিজ্ঞান বিভাগের
+                    শিক্ষার্থীদের বোর্ড পরীক্ষা ও উচ্চশিক্ষার শক্ত ভিত গড়ে তোলায় নিবেদিত।
+                  </p>
+                </div>
+              </div>
             </div>
           </div>
         </div>
