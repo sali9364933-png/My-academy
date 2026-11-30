@@ -107,14 +107,62 @@ export function AdminDashboardPage() {
   const publishedRoutines = routines.filter((r) => r.published).length;
 
   const statCards = [
-    { label: 'Total Students', value: totalStudents, icon: Users, accent: 'text-[#22D3EE]' },
-    { label: 'Total SSC Students', value: totalSscStudents, icon: GraduationCap, accent: 'text-[#22D3EE]' },
-    { label: 'Total HSC Students', value: totalHscStudents, icon: GraduationCap, accent: 'text-[#A855F7]' },
-    { label: 'Pending Admissions', value: pendingAdmissions, icon: Clock, accent: 'text-amber-400' },
-    { label: 'Approved Admissions', value: approvedAdmissions, icon: CheckCircle2, accent: 'text-[#10B981]' },
-    { label: 'Rejected Admissions', value: rejectedAdmissions, icon: XCircle, accent: 'text-rose-400' },
-    { label: 'Homework Assignments', value: totalHomework, icon: FileText, accent: 'text-[#A855F7]' },
-    { label: 'Published Routines', value: publishedRoutines, icon: CalendarClock, accent: 'text-[#10B981]' },
+    {
+      label: 'Total Students',
+      value: totalStudents,
+      icon: Users,
+      accent: 'text-[#22D3EE]',
+      to: '/admin/students',
+    },
+    {
+      label: 'Total SSC Students',
+      value: totalSscStudents,
+      icon: GraduationCap,
+      accent: 'text-[#22D3EE]',
+      to: '/admin/students?program=SSC',
+    },
+    {
+      label: 'Total HSC Students',
+      value: totalHscStudents,
+      icon: GraduationCap,
+      accent: 'text-[#A855F7]',
+      to: '/admin/students?program=HSC',
+    },
+    {
+      label: 'Pending Admissions',
+      value: pendingAdmissions,
+      icon: Clock,
+      accent: 'text-amber-400',
+      to: '/admin/admissions?status=pending',
+    },
+    {
+      label: 'Approved Admissions',
+      value: approvedAdmissions,
+      icon: CheckCircle2,
+      accent: 'text-[#10B981]',
+      to: '/admin/admissions?status=approved',
+    },
+    {
+      label: 'Rejected Admissions',
+      value: rejectedAdmissions,
+      icon: XCircle,
+      accent: 'text-rose-400',
+      to: '/admin/admissions?status=rejected',
+    },
+    {
+      label: 'Homework Assignments',
+      value: totalHomework,
+      icon: FileText,
+      accent: 'text-[#A855F7]',
+      to: '/admin/homework',
+    },
+    {
+      label: 'Published Routines',
+      value: publishedRoutines,
+      icon: CalendarClock,
+      accent: 'text-[#10B981]',
+      to: '/admin/routines',
+    },
   ];
 
   const handleSyncAdminEmail = async (e: React.FormEvent) => {
@@ -238,7 +286,11 @@ export function AdminDashboardPage() {
         {statCards.map((stat) => {
           const Icon = stat.icon;
           return (
-            <div key={stat.label} className="rounded-xl border border-white/10 bg-[#0D1525] p-5">
+            <Link
+              key={stat.label}
+              to={stat.to}
+              className="block rounded-xl border border-white/10 bg-[#0D1525] p-5 hover:border-[#22D3EE]/50 transition-colors"
+            >
               <div className="flex items-center justify-between text-xs text-slate-400">
                 <span className="truncate">{stat.label}</span>
                 <Icon className={`h-4 w-4 shrink-0 ${stat.accent}`} />
@@ -246,7 +298,7 @@ export function AdminDashboardPage() {
               <p className="mt-2 font-mono-tabular text-3xl font-bold text-white">
                 {loading ? '—' : stat.value}
               </p>
-            </div>
+            </Link>
           );
         })}
       </div>

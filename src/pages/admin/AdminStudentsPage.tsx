@@ -108,6 +108,10 @@ export function AdminStudentsPage() {
   }, [showToast]);
 
   useEffect(() => {
+    const programParam = searchParams.get('program');
+    if (programParam === 'SSC' || programParam === 'HSC') {
+      setProgramFilter(programParam);
+    }
     if (searchParams.get('add') === '1') {
       openAddModal();
       const next = new URLSearchParams(searchParams);

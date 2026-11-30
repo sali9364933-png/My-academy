@@ -99,7 +99,10 @@ export function StudentDashboardPage() {
 
       {/* Metrics Row */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-xl border border-white/10 bg-[#0D1525] p-5">
+        <Link
+          to="/student/routine"
+          className="block rounded-xl border border-white/10 bg-[#0D1525] p-5 hover:border-[#22D3EE]/50 transition-colors"
+        >
           <div className="flex items-center justify-between text-xs text-slate-400">
             <span>Published Classes</span>
             <CalendarClock className="h-4 w-4 text-[#22D3EE]" />
@@ -107,10 +110,15 @@ export function StudentDashboardPage() {
           <p className="mt-2 font-mono-tabular text-3xl font-bold text-white">
             {loading ? '—' : routines.length}
           </p>
-          <p className="mt-1 text-xs text-slate-400">Batch {getBatchLabel(studentProfile.batchId)}</p>
-        </div>
+          <p className="mt-1 text-xs text-slate-400">
+            Batch {getBatchLabel(studentProfile.batchId)} · View routine
+          </p>
+        </Link>
 
-        <div className="rounded-xl border border-white/10 bg-[#0D1525] p-5">
+        <Link
+          to="/student/homework"
+          className="block rounded-xl border border-white/10 bg-[#0D1525] p-5 hover:border-[#A855F7]/50 transition-colors"
+        >
           <div className="flex items-center justify-between text-xs text-slate-400">
             <span>PDF Homework</span>
             <FileText className="h-4 w-4 text-[#A855F7]" />
@@ -119,11 +127,11 @@ export function StudentDashboardPage() {
             {loading ? '—' : homework.length}
           </p>
           <p className="mt-1 text-xs text-slate-400">Active batch assignments</p>
-        </div>
+        </Link>
 
         <Link
           to="/student/notices"
-          className="rounded-xl border border-white/10 bg-[#0D1525] p-5 hover:border-[#10B981]/50 transition-colors"
+          className="block rounded-xl border border-white/10 bg-[#0D1525] p-5 hover:border-[#10B981]/50 transition-colors"
         >
           <div className="flex items-center justify-between text-xs text-slate-400">
             <span>Academy Notices</span>
@@ -204,7 +212,11 @@ export function StudentDashboardPage() {
           ) : (
             <div className="divide-y divide-white/10">
               {routines.slice(0, 4).map((r) => (
-                <div key={r.id} className="py-3.5 first:pt-0 last:pb-0">
+                <Link
+                  key={r.id}
+                  to="/student/routine"
+                  className="block py-3.5 first:pt-0 last:pb-0 hover:bg-white/[0.02] transition-colors"
+                >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="font-semibold text-white text-sm">{r.subject}</p>
                     <span className="text-xs text-[#22D3EE] text-right">
@@ -218,7 +230,7 @@ export function StudentDashboardPage() {
                   {r.instructions && (
                     <p className="mt-1 text-xs text-slate-400 line-clamp-2">{r.instructions}</p>
                   )}
-                </div>
+                </Link>
               ))}
             </div>
           )}
@@ -244,7 +256,11 @@ export function StudentDashboardPage() {
           ) : (
             <div className="divide-y divide-white/10">
               {homework.slice(0, 4).map((hw) => (
-                <div key={hw.id} className="py-3.5 first:pt-0 last:pb-0 flex items-start justify-between gap-3">
+                <Link
+                  key={hw.id}
+                  to="/student/homework"
+                  className="py-3.5 first:pt-0 last:pb-0 flex items-start justify-between gap-3 hover:bg-white/[0.02] transition-colors"
+                >
                   <div className="min-w-0">
                     <p className="font-semibold text-white text-sm truncate">{hw.title}</p>
                     <div className="mt-1 flex items-center gap-2 text-xs text-slate-400">
@@ -255,13 +271,10 @@ export function StudentDashboardPage() {
                       </span>
                     </div>
                   </div>
-                  <Link
-                    to="/student/homework"
-                    className="shrink-0 rounded-lg border border-[#22D3EE]/40 px-3 py-1.5 text-xs font-medium text-[#22D3EE] hover:bg-[#22D3EE]/10 transition-colors"
-                  >
+                  <span className="shrink-0 rounded-lg border border-[#22D3EE]/40 px-3 py-1.5 text-xs font-medium text-[#22D3EE]">
                     Open PDF
-                  </Link>
-                </div>
+                  </span>
+                </Link>
               ))}
             </div>
           )}
@@ -289,7 +302,11 @@ export function StudentDashboardPage() {
         ) : (
           <div className="divide-y divide-white/10">
             {announcements.slice(0, 6).map((a) => (
-              <div key={a.id} className="py-4 first:pt-0 last:pb-0">
+              <Link
+                key={a.id}
+                to="/student/notices"
+                className="block py-4 first:pt-0 last:pb-0 hover:bg-white/[0.02] transition-colors"
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-semibold text-white text-sm">{a.title}</h3>
                   <div className="flex items-center gap-2 text-xs text-slate-400">
@@ -309,7 +326,7 @@ export function StudentDashboardPage() {
                 <p className="mt-1.5 text-sm text-slate-300 leading-relaxed whitespace-pre-line">
                   {a.content}
                 </p>
-              </div>
+              </Link>
             ))}
           </div>
         )}

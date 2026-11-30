@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
   Copy,
@@ -33,11 +33,19 @@ import {
 export function AdminAdmissionsPage() {
   const { user } = useAuth();
   const { showToast } = useToast();
+  const [searchParams] = useSearchParams();
 
   const [admissions, setAdmissions] = useState<AdmissionRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | AdmissionStatus>('ALL');
+
+  useEffect(() => {
+    const statusParam = searchParams.get('status');
+    if (statusParam === 'pending' || statusParam === 'approved' || statusParam === 'rejected') {
+      setStatusFilter(statusParam);
+    }
+  }, [searchParams]);
 
   const [approvingItem, setApprovingItem] = useState<AdmissionRecord | null>(null);
   const [assignBatchId, setAssignBatchId] = useState<BatchId>('SSC_2028');
