@@ -251,14 +251,12 @@ export function StudentDashboardPage() {
                       </span>
                     </div>
                   </div>
-                  <a
-                    href={hw.pdfUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <Link
+                    to="/student/homework"
                     className="shrink-0 rounded-lg border border-[#22D3EE]/40 px-3 py-1.5 text-xs font-medium text-[#22D3EE] hover:bg-[#22D3EE]/10 transition-colors"
                   >
                     Open PDF
-                  </a>
+                  </Link>
                 </div>
               ))}
             </div>

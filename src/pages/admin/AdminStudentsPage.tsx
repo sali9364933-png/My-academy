@@ -1,14 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Copy,
   Eye,
   EyeOff,
+  Hash,
   Lock,
   Pencil,
-  Plus,
   RefreshCw,
   Search,
   Trash2,
+  UserPlus,
   X,
 } from 'lucide-react';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -24,13 +26,16 @@ import {
 import type { BatchId, StudentInviteRecord, StudentProfile } from '../../types';
 import {
   formatReadableError,
+  generateStudentId,
   generateStudentPassword,
   getBatchLabel,
+  normalizeCustomStudentId,
   PREDEFINED_BATCHES,
 } from '../../utils/batches';
 
 export function AdminStudentsPage() {
   const { showToast } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [students, setStudents] = useState<StudentProfile[]>([]);
   const [invites, setInvites] = useState<StudentInviteRecord[]>([]);
@@ -44,10 +49,19 @@ export function AdminStudentsPage() {
   const [newPhone, setNewPhone] = useState('');
   const [newAddress, setNewAddress] = useState('');
   const [newBatchId, setNewBatchId] = useState<BatchId>('SSC_2028');
+  const [newCustomId, setNewCustomId] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(true);
   const [addError, setAddError] = useState<string | null>(null);
   const [savingAdd, setSavingAdd] = useState(false);
+
+  const openAddModal = useCallback(() => {
+    setAddError(null);
+    setNewCustomId(generateStudentId(newBatchId));
+    setNewPassword(generateStudentPassword());
+    setShowNewPassword(true);
+    setAddOpen(true);
+  }, [newBatchId]);
 
   const [issuedBanner, setIssuedBanner] = useState<{
     name: string;
@@ -93,6 +107,15 @@ export function AdminStudentsPage() {
     };
   }, [showToast]);
 
+  useEffect(() => {
+    if (searchParams.get('add') === '1') {
+      openAddModal();
+      const next = new URLSearchParams(searchParams);
+      next.delete('add');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams, openAddModal]);
+
   const pendingInvites = invites.filter((inv) => inv.status === 'pending');
 
   const filteredStudents = students.filter((s) => {
@@ -119,6 +142,7 @@ export function AdminStudentsPage() {
         address: newAddress,
         batchId: newBatchId,
         password: newPassword,
+        customStudentId: newCustomId.trim() || undefined,
       });
       setIssuedBanner({
         name: newName.trim(),
@@ -129,6 +153,7 @@ export function AdminStudentsPage() {
       setNewName('');
       setNewPhone('');
       setNewAddress('');
+      setNewCustomId('');
       setNewPassword('');
       setAddOpen(false);
       showToast('success', 'Student Added', `Student ID: ${res.studentId}`);
@@ -227,25 +252,20 @@ export function AdminStudentsPage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <p className="text-xs text-[#22D3EE]">Student Directory</p>
+          <p className="text-xs text-[#22D3EE]">Direct Enrollment · No Application Needed</p>
           <h1 className="mt-1 font-display text-2xl font-bold text-white">Student Management</h1>
           <p className="mt-1 text-sm text-slate-300">
-            Add, edit, search, filter, and assign students across the 16 predefined batches with
-            Student ID &amp; Password login.
+            Create students directly with custom or auto-generated Student IDs and passwords—no
+            online admission form required.
           </p>
         </div>
         <button
           type="button"
-          onClick={() => {
-            setAddError(null);
-            setNewPassword(generateStudentPassword());
-            setShowNewPassword(true);
-            setAddOpen(true);
-          }}
-          className="inline-flex items-center gap-2 rounded-lg bg-[#0B3D91] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#134db3] transition-colors self-start whitespace-nowrap"
+          onClick={openAddModal}
+          className="inline-flex items-center gap-2 rounded-lg bg-[#0B3D91] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#134db3] transition-colors self-start whitespace-nowrap shadow-lg"
         >
-          <Plus className="h-4 w-4" />
-          <span>Add Student</span>
+          <UserPlus className="h-4 w-4" />
+          <span>Add Student Directly</span>
         </button>
       </div>
 
@@ -444,9 +464,16 @@ export function AdminStudentsPage() {
       {/* Add Student Modal */}
       {addOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-          <div className="w-full max-w-lg rounded-2xl border border-white/15 bg-[#0D1525] p-6">
-            <div className="flex items-center justify-between">
-              <h2 className="font-display text-lg font-semibold text-white">Add New Student</h2>
+          <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-2xl border border-white/15 bg-[#0D1525] p-6">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="font-display text-lg font-semibold text-white">
+                  Add Student Directly
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  No admission application required. Customize ID, batch &amp; portal password.
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => setAddOpen(false)}
@@ -473,7 +500,8 @@ export function AdminStudentsPage() {
                   maxLength={100}
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
-                  className="w-full rounded-lg border border-white/15 bg-[#070B14] px-3.5 py-2 text-sm text-white"
+                  placeholder="e.g. Rahim Uddin"
+                  className="w-full rounded-lg border border-white/15 bg-[#070B14] px-3.5 py-2 text-sm text-white placeholder:text-slate-500"
                 />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -486,7 +514,8 @@ export function AdminStudentsPage() {
                     maxLength={24}
                     value={newPhone}
                     onChange={(e) => setNewPhone(e.target.value)}
-                    className="w-full rounded-lg border border-white/15 bg-[#070B14] px-3.5 py-2 text-sm text-white"
+                    placeholder="e.g. 017XXXXXXXX"
+                    className="w-full rounded-lg border border-white/15 bg-[#070B14] px-3.5 py-2 text-sm text-white placeholder:text-slate-500"
                   />
                 </div>
                 <div>
@@ -513,8 +542,51 @@ export function AdminStudentsPage() {
                   maxLength={300}
                   value={newAddress}
                   onChange={(e) => setNewAddress(e.target.value)}
-                  className="w-full rounded-lg border border-white/15 bg-[#070B14] px-3.5 py-2 text-sm text-white"
+                  placeholder="Student full address"
+                  className="w-full rounded-lg border border-white/15 bg-[#070B14] px-3.5 py-2 text-sm text-white placeholder:text-slate-500"
                 />
+              </div>
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs text-slate-300">
+                    Student ID (Auto or Custom, e.g. MDA-101)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setNewCustomId(generateStudentId(newBatchId))}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#22D3EE] hover:underline"
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    <span>Auto-Generate ID</span>
+                  </button>
+                </div>
+                <div className="relative">
+                  <Hash className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    maxLength={32}
+                    value={newCustomId}
+                    onChange={(e) => setNewCustomId(e.target.value)}
+                    placeholder="Leave blank to auto-generate or enter custom ID"
+                    className="w-full rounded-lg border border-white/15 bg-[#070B14] pl-9 pr-3.5 py-2 text-sm font-mono-tabular uppercase text-white placeholder:text-slate-500 placeholder:normal-case placeholder:font-sans"
+                  />
+                </div>
+                {newCustomId.trim() && (() => {
+                  try {
+                    const preview = normalizeCustomStudentId(newCustomId);
+                    return preview !== newCustomId.trim().toUpperCase() ? (
+                      <p className="mt-1 text-[11px] text-[#22D3EE] font-mono-tabular">
+                        Will save as: {preview}
+                      </p>
+                    ) : null;
+                  } catch (err) {
+                    return (
+                      <p className="mt-1 text-[11px] text-amber-400">
+                        {err instanceof Error ? err.message : 'Invalid Student ID format.'}
+                      </p>
+                    );
+                  }
+                })()}
               </div>
               <div>
                 <div className="flex items-center justify-between mb-1">

@@ -60,6 +60,24 @@ export function generateStudentId(batchId: BatchId): string {
   return `MDA-${programCode}${year}-${randomDigits}`;
 }
 
+export function normalizeCustomStudentId(rawInput: string): string {
+  let clean = rawInput.trim().toUpperCase().replace(/[\s_]+/g, '-');
+  if (!clean) {
+    throw new Error('Student ID cannot be empty.');
+  }
+  if (!clean.startsWith('MDA-')) {
+    clean = `MDA-${clean.replace(/^MDA-?/, '')}`;
+  }
+  clean = clean.replace(/-+/g, '-').replace(/-$/, '');
+  if (clean.length < 5 || clean.length > 32) {
+    throw new Error('Student ID must be between 5 and 32 characters (including MDA- prefix).');
+  }
+  if (!/^MDA-[A-Z0-9-]+$/.test(clean)) {
+    throw new Error('Student ID can only use letters (A-Z), numbers (0-9), and hyphens (-).');
+  }
+  return clean;
+}
+
 export function studentIdToAuthEmail(studentId: string): string {
   const clean = studentId.trim().toLowerCase().replace(/[^a-z0-9\-]/g, '');
   return `${clean}@student.maayerdoya.academy`;

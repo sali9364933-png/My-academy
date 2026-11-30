@@ -1,9 +1,10 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ChevronDown, Eye, EyeOff, KeyRound, Lock, ShieldCheck, User } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ExternalLink, Eye, EyeOff, KeyRound, Lock, ShieldCheck, User } from 'lucide-react';
 import { AcademyLogo } from '../../components/AcademyLogo';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import { firebaseConfig } from '../../firebase/config';
 
 const UnifiedScienceHero3D = lazy(() =>
   import('../../components/three/UnifiedScienceHero3D').then((m) => ({
@@ -44,6 +45,7 @@ export function AdminLoginPage() {
   const [googleLoading, setGoogleLoading] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [offerRedirectFallback, setOfferRedirectFallback] = useState(false);
+  const [unauthorizedHost, setUnauthorizedHost] = useState<string | null>(null);
 
   useEffect(() => {
     fetch('/api/auth/admin-status')
@@ -113,6 +115,7 @@ export function AdminLoginPage() {
   const handleGoogleAdminSignIn = async () => {
     setNotice(null);
     setOfferRedirectFallback(false);
+    setUnauthorizedHost(null);
     setGoogleLoading(true);
     try {
       const signedInUser = await loginWithGoogle();
@@ -123,6 +126,7 @@ export function AdminLoginPage() {
 
       if (code === 'auth/unauthorized-domain' || rawMsg.includes('unauthorized-domain')) {
         const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+        setUnauthorizedHost(host);
         setNotice(
           `Domain "${host}" is not authorized in Firebase Auth yet. Add "${host}" in Firebase Console -> Authentication -> Settings -> Authorized domains.`
         );
@@ -225,6 +229,22 @@ export function AdminLoginPage() {
               className="mt-5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200 leading-relaxed space-y-2.5"
             >
               <p>{notice || authError}</p>
+              {unauthorizedHost && (
+                <div className="space-y-2 pt-1">
+                  <div className="rounded-lg border border-amber-400/30 bg-[#070B14] px-3 py-2 font-mono-tabular text-[11px] text-[#22D3EE] select-all">
+                    {unauthorizedHost}
+                  </div>
+                  <a
+                    href={`https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/settings`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0B3D91] px-3 py-2 text-xs font-semibold text-white hover:bg-[#134db3]"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    <span>Open Firebase Authorized Domains</span>
+                  </a>
+                </div>
+              )}
               {offerRedirectFallback && (
                 <button
                   type="button"

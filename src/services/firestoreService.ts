@@ -38,6 +38,7 @@ import {
   generateStudentId,
   getProgramFromBatch,
   isValidBatchId,
+  normalizeCustomStudentId,
   PREDEFINED_BATCHES,
   studentIdToAuthEmail,
 } from '../utils/batches';
@@ -400,8 +401,9 @@ export async function createStudentManually(params: {
   address: string;
   batchId: BatchId;
   password: string;
+  customStudentId?: string;
 }): Promise<{ studentId: string; password: string; portalKey: string }> {
-  const { name, phone, address, batchId, password } = params;
+  const { name, phone, address, batchId, password, customStudentId } = params;
   if (!isValidBatchId(batchId)) throw new Error('Invalid predefined batch ID.');
 
   const cleanName = name.trim().slice(0, 100);
@@ -419,7 +421,19 @@ export async function createStudentManually(params: {
   }
   const cleanPassword = validatePortalPassword(password);
 
-  const studentId = generateStudentId(batchId);
+  const hasCustomId = Boolean(customStudentId?.trim());
+  let studentId = hasCustomId
+    ? normalizeCustomStudentId(customStudentId!)
+    : generateStudentId(batchId);
+
+  const existingSnap = await getDoc(doc(db, 'students', studentId));
+  if (existingSnap.exists()) {
+    if (hasCustomId) {
+      throw new Error(`Student ID "${studentId}" already exists. Please choose a different ID.`);
+    }
+    studentId = generateStudentId(batchId);
+  }
+
   const portalKey = await computeStudentPortalKey(studentId, cleanPassword);
   const program = getProgramFromBatch(batchId);
   const authEmail = studentIdToAuthEmail(studentId);

@@ -12,6 +12,7 @@ import {
   FileText,
   GraduationCap,
   ShieldPlus,
+  UserPlus,
   Users,
   XCircle,
 } from 'lucide-react';
@@ -154,14 +155,23 @@ export function AdminDashboardPage() {
             Signed in as {adminRecord?.displayName ?? 'Administrator'} · Real-time database metrics
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowSyncAdmin((prev) => !prev)}
-          className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#0D1525] px-4 py-2 text-xs font-medium text-slate-200 hover:border-[#A855F7]/60 transition-colors self-start whitespace-nowrap"
-        >
-          <ShieldPlus className="h-4 w-4 text-[#A855F7]" />
-          <span>Authorize Teacher / Co-Admin</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-center">
+          <Link
+            to="/admin/students?add=1"
+            className="inline-flex items-center gap-2 rounded-lg bg-[#0B3D91] px-4 py-2 text-xs font-semibold text-white hover:bg-[#134db3] transition-colors whitespace-nowrap shadow-md"
+          >
+            <UserPlus className="h-4 w-4" />
+            <span>Add Student Directly</span>
+          </Link>
+          <button
+            type="button"
+            onClick={() => setShowSyncAdmin((prev) => !prev)}
+            className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#0D1525] px-4 py-2 text-xs font-medium text-slate-200 hover:border-[#A855F7]/60 transition-colors whitespace-nowrap"
+          >
+            <ShieldPlus className="h-4 w-4 text-[#A855F7]" />
+            <span>Authorize Teacher / Co-Admin</span>
+          </button>
+        </div>
       </div>
 
       {showSyncAdmin && (
@@ -289,7 +299,35 @@ export function AdminDashboardPage() {
       </section>
 
       {/* Quick Action Workflow Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <Link
+          to="/admin/students?add=1"
+          className="rounded-2xl border border-[#22D3EE]/35 bg-[#0D1525] p-6 hover:border-[#22D3EE] transition-colors"
+        >
+          <UserPlus className="h-6 w-6 text-[#22D3EE]" />
+          <h2 className="mt-3 font-display text-lg font-semibold text-white">
+            Add Student Directly
+          </h2>
+          <p className="mt-1 text-xs text-slate-300 leading-relaxed">
+            Enroll any student immediately with a custom or auto Student ID, batch &amp;
+            password—no admission application required.
+          </p>
+        </Link>
+
+        <Link
+          to="/admin/students"
+          className="rounded-2xl border border-white/10 bg-[#0D1525] p-6 hover:border-[#22D3EE]/50 transition-colors"
+        >
+          <Users className="h-6 w-6 text-[#22D3EE]" />
+          <h2 className="mt-3 font-display text-lg font-semibold text-white">
+            Student Directory
+          </h2>
+          <p className="mt-1 text-xs text-slate-300 leading-relaxed">
+            Manage {totalStudents} enrolled students, edit batch assignments, or reset portal
+            passwords.
+          </p>
+        </Link>
+
         <Link
           to="/admin/admissions"
           className="rounded-2xl border border-white/10 bg-[#0D1525] p-6 hover:border-[#22D3EE]/50 transition-colors"

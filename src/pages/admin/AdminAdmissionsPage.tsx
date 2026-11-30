@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   CheckCircle2,
   Copy,
@@ -8,6 +9,7 @@ import {
   RefreshCw,
   Search,
   Trash2,
+  UserPlus,
   X,
   XCircle,
 } from 'lucide-react';
@@ -155,13 +157,22 @@ export function AdminAdmissionsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <p className="text-xs text-[#22D3EE]">Applicant Queue</p>
-        <h1 className="mt-1 font-display text-2xl font-bold text-white">Admission Management</h1>
-        <p className="mt-1 text-sm text-slate-300">
-          Review public online applications, assign SSC or HSC batches, and issue Student ID &amp;
-          Password credentials.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <p className="text-xs text-[#22D3EE]">Applicant Queue</p>
+          <h1 className="mt-1 font-display text-2xl font-bold text-white">Admission Management</h1>
+          <p className="mt-1 text-sm text-slate-300">
+            Review public online applications, assign SSC or HSC batches, or add a student directly
+            without an application.
+          </p>
+        </div>
+        <Link
+          to="/admin/students?add=1"
+          className="inline-flex items-center gap-2 rounded-lg bg-[#0B3D91] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#134db3] transition-colors self-start whitespace-nowrap shadow-md"
+        >
+          <UserPlus className="h-4 w-4" />
+          <span>Add Student Directly</span>
+        </Link>
       </div>
 
       {issuedAccount && (
