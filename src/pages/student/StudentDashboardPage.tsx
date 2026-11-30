@@ -9,6 +9,7 @@ import {
 } from '../../services/firestoreService';
 import type { AnnouncementRecord, HomeworkRecord, RoutineRecord } from '../../types';
 import { getBatchLabel } from '../../utils/batches';
+import { formatBangladeshTimeRange, formatRoutineDay } from '../../utils/bangladeshTime';
 
 const UnifiedScienceHero3D = lazy(() =>
   import('../../components/three/UnifiedScienceHero3D').then((m) => ({
@@ -204,10 +205,13 @@ export function StudentDashboardPage() {
             <div className="divide-y divide-white/10">
               {routines.slice(0, 4).map((r) => (
                 <div key={r.id} className="py-3.5 first:pt-0 last:pb-0">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="font-semibold text-white text-sm">{r.subject}</p>
-                    <span className="font-mono-tabular text-xs text-[#22D3EE]">
-                      {r.classDate} · {r.startTime} – {r.endTime}
+                    <span className="text-xs text-[#22D3EE] text-right">
+                      {formatRoutineDay(r.classDate)} ·{' '}
+                      <span className="font-mono-tabular">
+                        {formatBangladeshTimeRange(r.startTime, r.endTime)}
+                      </span>
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-slate-300">Instructor: {r.teacherName}</p>

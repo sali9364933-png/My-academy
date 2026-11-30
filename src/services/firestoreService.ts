@@ -42,6 +42,7 @@ import {
   PREDEFINED_BATCHES,
   studentIdToAuthEmail,
 } from '../utils/batches';
+import { getRoutineDayOrder, resolveRoutineWeekday } from '../utils/bangladeshTime';
 
 // ---------------------------------------------------------------------------
 // Predefined Batches Seeding & Sync
@@ -953,23 +954,29 @@ export function subscribeAdminRoutines(
   return onSnapshot(
     q,
     (snapshot) => {
-      const list: RoutineRecord[] = snapshot.docs.map((d) => {
-        const data = d.data();
-        return {
-          id: d.id,
-          batchId: data.batchId as BatchId,
-          subject: data.subject as SubjectName,
-          classDate: String(data.classDate ?? ''),
-          startTime: String(data.startTime ?? ''),
-          endTime: String(data.endTime ?? ''),
-          teacherName: String(data.teacherName ?? ''),
-          instructions: String(data.instructions ?? ''),
-          published: Boolean(data.published),
-          createdBy: String(data.createdBy ?? ''),
-          createdAt: data.createdAt,
-          updatedAt: data.updatedAt,
-        };
-      });
+      const list: RoutineRecord[] = snapshot.docs
+        .map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            batchId: data.batchId as BatchId,
+            subject: data.subject as SubjectName,
+            classDate: String(data.classDate ?? ''),
+            startTime: String(data.startTime ?? ''),
+            endTime: String(data.endTime ?? ''),
+            teacherName: String(data.teacherName ?? ''),
+            instructions: String(data.instructions ?? ''),
+            published: Boolean(data.published),
+            createdBy: String(data.createdBy ?? ''),
+            createdAt: data.createdAt,
+            updatedAt: data.updatedAt,
+          };
+        })
+        .sort(
+          (a, b) =>
+            getRoutineDayOrder(a.classDate) - getRoutineDayOrder(b.classDate) ||
+            a.startTime.localeCompare(b.startTime)
+        );
       onData(list);
     },
     (error) => {
@@ -1013,7 +1020,11 @@ export function subscribeStudentRoutines(
             updatedAt: data.updatedAt,
           };
         })
-        .sort((a, b) => a.classDate.localeCompare(b.classDate) || a.startTime.localeCompare(b.startTime));
+        .sort(
+          (a, b) =>
+            getRoutineDayOrder(a.classDate) - getRoutineDayOrder(b.classDate) ||
+            a.startTime.localeCompare(b.startTime)
+        );
       onData(list);
     },
     (error) => {
@@ -1038,11 +1049,12 @@ export async function createRoutine(input: {
   createdBy: string;
 }): Promise<string> {
   if (!isValidBatchId(input.batchId)) throw new Error('Invalid batch selected.');
+  const normalizedDay = resolveRoutineWeekday(input.classDate);
   try {
     const refDoc = await addDoc(collection(db, 'routines'), {
       batchId: input.batchId,
       subject: input.subject,
-      classDate: input.classDate.trim().slice(0, 32),
+      classDate: normalizedDay,
       startTime: input.startTime.trim().slice(0, 16),
       endTime: input.endTime.trim().slice(0, 16),
       teacherName: input.teacherName.trim().slice(0, 100),
@@ -1072,11 +1084,12 @@ export async function updateRoutine(
   }
 ): Promise<void> {
   if (!isValidBatchId(input.batchId)) throw new Error('Invalid batch selected.');
+  const normalizedDay = resolveRoutineWeekday(input.classDate);
   try {
     await updateDoc(doc(db, 'routines', routineId), {
       batchId: input.batchId,
       subject: input.subject,
-      classDate: input.classDate.trim().slice(0, 32),
+      classDate: normalizedDay,
       startTime: input.startTime.trim().slice(0, 16),
       endTime: input.endTime.trim().slice(0, 16),
       teacherName: input.teacherName.trim().slice(0, 100),
