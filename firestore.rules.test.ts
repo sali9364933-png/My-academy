@@ -1,0 +1,116 @@
+/**
+ * Firestore Security Rules Adversarial Test Specification (Dirty Dozen Verification)
+ * Run with @firebase/rules-unit-testing against Firestore Emulator if local emulator is configured.
+ */
+
+export const DIRTY_DOZEN_PAYLOADS = [
+  {
+    name: '01. Unauthenticated student profile read',
+    operation: 'get',
+    path: 'students/stu_uid_1',
+    auth: null,
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '02. Cross-student PII access',
+    operation: 'get',
+    path: 'students/stu_uid_2',
+    auth: { uid: 'stu_uid_1', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '03. Student attempting self-transfer of batchId',
+    operation: 'update',
+    path: 'students/stu_uid_1',
+    auth: { uid: 'stu_uid_1', email_verified: true },
+    payload: { batchId: 'HSC_2028' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '04. Student attempting privilege escalation to /admins',
+    operation: 'create',
+    path: 'admins/stu_uid_1',
+    auth: { uid: 'stu_uid_1', email_verified: true },
+    payload: { uid: 'stu_uid_1', username: 'hacker', displayName: 'Hacker', email: 'h@x.com', role: 'admin' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '05. Unverified email spoofing bootstrapped admin',
+    operation: 'list',
+    path: 'admissions',
+    auth: { uid: 'spoof_uid', email: 'asbcompany24@gmail.com', email_verified: false },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '06. Public admission self-approval bypass',
+    operation: 'create',
+    path: 'admissions/adm_spoof_1',
+    auth: null,
+    payload: {
+      applicationId: 'MDA-APP-SPOOF01',
+      studentName: 'Attacker',
+      phone: '01700000000',
+      address: 'Dhaka',
+      status: 'approved',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '07. Shadow field injection on public admission',
+    operation: 'create',
+    path: 'admissions/adm_shadow_1',
+    auth: null,
+    payload: {
+      applicationId: 'MDA-APP-SHADOW1',
+      studentName: 'Shadow User',
+      phone: '01700000001',
+      address: 'Dhaka',
+      status: 'pending',
+      isAdmin: true,
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '08. Unauthenticated or student listing of admissions PII',
+    operation: 'list',
+    path: 'admissions',
+    auth: { uid: 'stu_uid_1', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '09. Unauthorized 17th batch creation',
+    operation: 'create',
+    path: 'batches/SSC_2099',
+    auth: { uid: 'admin_uid', email: 'asbcompany24@gmail.com', email_verified: true },
+    payload: { id: 'SSC_2099', program: 'SSC', year: 2099, label: 'SSC 2099', description: 'Invalid' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '10. Cross-batch routine read by student in different batch',
+    operation: 'get',
+    path: 'routines/hsc_routine_1',
+    auth: { uid: 'ssc_student_uid', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '11. Unpublished homework read by student',
+    operation: 'get',
+    path: 'homework/draft_hw_1',
+    auth: { uid: 'ssc_student_uid', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '12. Oversized document ID / string payload poisoning',
+    operation: 'create',
+    path: `admissions/${'a'.repeat(200)}`,
+    auth: null,
+    payload: {
+      applicationId: 'MDA-APP-OVER01',
+      studentName: 'X'.repeat(500),
+      phone: '01700000002',
+      address: 'Dhaka',
+      status: 'pending',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+];

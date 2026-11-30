@@ -1,0 +1,773 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized academy administrator record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        },
+        "inviteId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "username", "displayName", "email", "role", "createdAt"]
+    },
+    "AdminInvite": {
+      "title": "AdminInvite",
+      "description": "Pre-authorized co-admin or teacher Google email invite claimed upon Google Sign-In.",
+      "type": "object",
+      "properties": {
+        "inviteId": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "username": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "claimed"]
+        },
+        "claimedUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["inviteId", "email", "username", "displayName", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Role mapping document for authenticated users.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "student"]
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "studentId": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "batchId": {
+          "type": "string",
+          "enum": [
+            "SSC_2028", "SSC_2029", "SSC_2030", "SSC_2031",
+            "SSC_2032", "SSC_2033", "SSC_2034", "SSC_2035",
+            "HSC_2028", "HSC_2029", "HSC_2030", "HSC_2031",
+            "HSC_2032", "HSC_2033", "HSC_2034", "HSC_2035"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "inactive"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "role", "displayName", "email", "status", "createdAt", "updatedAt"]
+    },
+    "Batch": {
+      "title": "Batch",
+      "description": "One of the 16 predefined SSC or HSC academy batches (2028-2035).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "enum": [
+            "SSC_2028", "SSC_2029", "SSC_2030", "SSC_2031",
+            "SSC_2032", "SSC_2033", "SSC_2034", "SSC_2035",
+            "HSC_2028", "HSC_2029", "HSC_2030", "HSC_2031",
+            "HSC_2032", "HSC_2033", "HSC_2034", "HSC_2035"
+          ]
+        },
+        "program": {
+          "type": "string",
+          "enum": ["SSC", "HSC"]
+        },
+        "year": {
+          "type": "integer"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "program", "year", "label", "description", "updatedAt"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Enrolled student profile keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^MDA-[A-Z0-9\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 24
+        },
+        "address": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 300
+        },
+        "batchId": {
+          "type": "string",
+          "enum": [
+            "SSC_2028", "SSC_2029", "SSC_2030", "SSC_2031",
+            "SSC_2032", "SSC_2033", "SSC_2034", "SSC_2035",
+            "HSC_2028", "HSC_2029", "HSC_2030", "HSC_2031",
+            "HSC_2032", "HSC_2033", "HSC_2034", "HSC_2035"
+          ]
+        },
+        "program": {
+          "type": "string",
+          "enum": ["SSC", "HSC"]
+        },
+        "authEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "inactive"]
+        },
+        "inviteId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "portalKey": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "studentId", "name", "phone", "address", "batchId", "program", "authEmail", "status", "createdAt", "updatedAt"]
+    },
+    "StudentPortal": {
+      "title": "StudentPortal",
+      "description": "Non-PII student portal access record keyed by PBKDF2-HMAC-SHA256 credential digest for Student ID and Password login.",
+      "type": "object",
+      "properties": {
+        "portalKey": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "studentId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^MDA-[A-Z0-9\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "batchId": {
+          "type": "string",
+          "enum": [
+            "SSC_2028", "SSC_2029", "SSC_2030", "SSC_2031",
+            "SSC_2032", "SSC_2033", "SSC_2034", "SSC_2035",
+            "HSC_2028", "HSC_2029", "HSC_2030", "HSC_2031",
+            "HSC_2032", "HSC_2033", "HSC_2034", "HSC_2035"
+          ]
+        },
+        "program": {
+          "type": "string",
+          "enum": ["SSC", "HSC"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "inactive"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["portalKey", "studentId", "name", "batchId", "program", "status", "createdAt", "updatedAt"]
+    },
+    "StudentInvite": {
+      "title": "StudentInvite",
+      "description": "Pre-approved student enrollment invite claimed upon first Google Sign-In.",
+      "type": "object",
+      "properties": {
+        "inviteId": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^MDA-[A-Z0-9\\-]+$"
+        },
+        "activationCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 24
+        },
+        "address": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 300
+        },
+        "batchId": {
+          "type": "string",
+          "enum": [
+            "SSC_2028", "SSC_2029", "SSC_2030", "SSC_2031",
+            "SSC_2032", "SSC_2033", "SSC_2034", "SSC_2035",
+            "HSC_2028", "HSC_2029", "HSC_2030", "HSC_2031",
+            "HSC_2032", "HSC_2033", "HSC_2034", "HSC_2035"
+          ]
+        },
+        "program": {
+          "type": "string",
+          "enum": ["SSC", "HSC"]
+        },
+        "linkedEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "claimed"]
+        },
+        "claimedUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "claimedEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["inviteId", "studentId", "activationCode", "name", "phone", "address", "batchId", "program", "linkedEmail", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Admission": {
+      "title": "Admission",
+      "description": "Public online admission application containing student name, phone, and address.",
+      "type": "object",
+      "properties": {
+        "applicationId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 32,
+          "pattern": "^MDA-APP-[A-Z0-9]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 24
+        },
+        "address": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 300
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "assignedBatchId": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "assignedStudentId": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "activationCode": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "inviteId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "reviewedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["applicationId", "studentName", "phone", "address", "status", "createdAt", "updatedAt"]
+    },
+    "Routine": {
+      "title": "Routine",
+      "description": "Batch-wise class routine entry.",
+      "type": "object",
+      "properties": {
+        "batchId": {
+          "type": "string",
+          "enum": [
+            "SSC_2028", "SSC_2029", "SSC_2030", "SSC_2031",
+            "SSC_2032", "SSC_2033", "SSC_2034", "SSC_2035",
+            "HSC_2028", "HSC_2029", "HSC_2030", "HSC_2031",
+            "HSC_2032", "HSC_2033", "HSC_2034", "HSC_2035"
+          ]
+        },
+        "subject": {
+          "type": "string",
+          "enum": ["Physics", "Chemistry", "Biology", "General Science"]
+        },
+        "classDate": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32
+        },
+        "startTime": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 16
+        },
+        "endTime": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 16
+        },
+        "teacherName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "instructions": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["batchId", "subject", "classDate", "startTime", "endTime", "teacherName", "instructions", "published", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Homework": {
+      "title": "Homework",
+      "description": "Batch-wise PDF homework assignment stored in Firebase Storage.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "batchId": {
+          "type": "string",
+          "enum": [
+            "SSC_2028", "SSC_2029", "SSC_2030", "SSC_2031",
+            "SSC_2032", "SSC_2033", "SSC_2034", "SSC_2035",
+            "HSC_2028", "HSC_2029", "HSC_2030", "HSC_2031",
+            "HSC_2032", "HSC_2033", "HSC_2034", "HSC_2035"
+          ]
+        },
+        "subject": {
+          "type": "string",
+          "enum": ["Physics", "Chemistry", "Biology", "General Science"]
+        },
+        "instructions": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "publishDate": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32
+        },
+        "deadline": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32
+        },
+        "pdfUrl": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 2048
+        },
+        "pdfStoragePath": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 512
+        },
+        "pdfFileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "pdfFileSize": {
+          "type": "integer"
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["title", "batchId", "subject", "instructions", "publishDate", "deadline", "pdfUrl", "pdfStoragePath", "pdfFileName", "pdfFileSize", "published", "createdBy", "createdAt", "updatedAt"]
+    },
+    "HomeworkFile": {
+      "title": "HomeworkFile",
+      "description": "Metadata document for a PDF homework file stored in Cloud Firestore chunks.",
+      "type": "object",
+      "properties": {
+        "fileId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "batchId": {
+          "type": "string",
+          "enum": [
+            "SSC_2028", "SSC_2029", "SSC_2030", "SSC_2031",
+            "SSC_2032", "SSC_2033", "SSC_2034", "SSC_2035",
+            "HSC_2028", "HSC_2029", "HSC_2030", "HSC_2031",
+            "HSC_2032", "HSC_2033", "HSC_2034", "HSC_2035"
+          ]
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "mimeType": {
+          "type": "string",
+          "enum": ["application/pdf"]
+        },
+        "fileSize": {
+          "type": "integer"
+        },
+        "chunkCount": {
+          "type": "integer"
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["fileId", "batchId", "fileName", "mimeType", "fileSize", "chunkCount", "published", "createdBy", "createdAt", "updatedAt"]
+    },
+    "HomeworkFileChunk": {
+      "title": "HomeworkFileChunk",
+      "description": "Base64-encoded binary PDF chunk belonging to a HomeworkFile document.",
+      "type": "object",
+      "properties": {
+        "fileId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "index": {
+          "type": "integer"
+        },
+        "data": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 750000
+        }
+      },
+      "required": ["fileId", "index", "data"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Academy notice targeted to all students or a specific batch.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "content": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 3000
+        },
+        "targetType": {
+          "type": "string",
+          "enum": ["all", "batch"]
+        },
+        "targetBatchId": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["normal", "important"]
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["title", "content", "targetType", "priority", "published", "createdBy", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Authorized academy administrator accounts."
+    },
+    "/adminInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/AdminInvite" },
+      "description": "Pre-authorized co-admin Google Sign-In invites."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Role and status mapping per authenticated user."
+    },
+    "/batches/{batchId}": {
+      "schema": { "$ref": "#/entities/Batch" },
+      "description": "16 predefined SSC and HSC academic batches (2028-2035)."
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Protected student profiles containing PII, managed by admins."
+    },
+    "/studentPortals/{portalKey}": {
+      "schema": { "$ref": "#/entities/StudentPortal" },
+      "description": "Non-PII student portal session records keyed by PBKDF2 digest of Student ID and Password."
+    },
+    "/studentInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/StudentInvite" },
+      "description": "Pre-approved student enrollment invites claimed by Google Sign-In."
+    },
+    "/admissions/{admissionId}": {
+      "schema": { "$ref": "#/entities/Admission" },
+      "description": "Public online admission requests and admin review statuses."
+    },
+    "/routines/{routineId}": {
+      "schema": { "$ref": "#/entities/Routine" },
+      "description": "Batch-wise class routines managed by admins."
+    },
+    "/homework/{homeworkId}": {
+      "schema": { "$ref": "#/entities/Homework" },
+      "description": "Batch-wise PDF homework metadata managed by admins."
+    },
+    "/homeworkFiles/{fileId}": {
+      "schema": { "$ref": "#/entities/HomeworkFile" },
+      "description": "Metadata for uploaded PDF homework binaries stored in Firestore."
+    },
+    "/homeworkFiles/{fileId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/HomeworkFileChunk" },
+      "description": "Chunked base64 payloads for uploaded homework PDFs."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Academic notices for all students or selected batches."
+    }
+  }
+}

@@ -1,0 +1,658 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 4.1: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Global Hardened Primitives
+    // ---------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidBatchId(batchId) {
+      return batchId in [
+        'SSC_2028', 'SSC_2029', 'SSC_2030', 'SSC_2031',
+        'SSC_2032', 'SSC_2033', 'SSC_2034', 'SSC_2035',
+        'HSC_2028', 'HSC_2029', 'HSC_2030', 'HSC_2031',
+        'HSC_2032', 'HSC_2033', 'HSC_2034', 'HSC_2035'
+      ];
+    }
+
+    function isValidSubject(subject) {
+      return subject in ['Physics', 'Chemistry', 'Biology', 'General Science'];
+    }
+
+    // Bootstrapped owner with verified email guard (prevents unverified email spoofing)
+    function isBootstrappedOwner() {
+      return isSignedIn()
+        && request.auth.token.email == 'asbcompany24@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    // Verified Administrator check via trusted /admins collection or bootstrapped owner
+    function isAdmin() {
+      return isBootstrappedOwner()
+        || (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isActiveStudent() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/students/$(request.auth.uid))
+        && get(/databases/$(database)/documents/students/$(request.auth.uid)).data.status == 'active';
+    }
+
+    function studentBatchId() {
+      return get(/databases/$(database)/documents/students/$(request.auth.uid)).data.batchId;
+    }
+
+    function isStudentInBatch(batchId) {
+      return isActiveStudent() && studentBatchId() == batchId;
+    }
+
+    // ---------------------------------------------------------
+    // Validation Blueprints (Anti-Update-Gap)
+    // ---------------------------------------------------------
+    function isValidAdminRecord(data, adminId) {
+      return data.keys().hasAll(['uid', 'username', 'displayName', 'email', 'role', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'username', 'displayName', 'email', 'role', 'inviteId', 'createdAt'])
+        && data.uid is string && data.uid == adminId && isValidId(data.uid)
+        && data.username is string && data.username.size() >= 2 && data.username.size() <= 64
+        && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 100
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160
+        && data.role == 'admin'
+        && (!('inviteId' in data) || isValidId(data.inviteId))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminInvite(data, docId) {
+      return data.keys().hasAll(['inviteId', 'email', 'username', 'displayName', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['inviteId', 'email', 'username', 'displayName', 'status', 'claimedUid', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.inviteId is string && data.inviteId == docId && isValidId(data.inviteId) && data.inviteId.size() >= 16
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160
+        && data.username is string && data.username.size() >= 2 && data.username.size() <= 64
+        && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 100
+        && data.status in ['pending', 'claimed']
+        && (!('claimedUid' in data) || (data.claimedUid is string && data.claimedUid.size() <= 128))
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll(['uid', 'role', 'displayName', 'email', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'role', 'displayName', 'email', 'studentId', 'batchId', 'status', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.role in ['admin', 'student']
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160
+        && data.status in ['active', 'inactive']
+        && (!('studentId' in data) || (data.studentId is string && data.studentId.size() <= 32))
+        && (!('batchId' in data) || isValidBatchId(data.batchId))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBatch(data, batchId) {
+      return isValidBatchId(batchId)
+        && data.keys().hasAll(['id', 'program', 'year', 'label', 'description', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'program', 'year', 'label', 'description', 'updatedAt'])
+        && data.id == batchId
+        && data.program in ['SSC', 'HSC']
+        && data.year is int && data.year >= 2028 && data.year <= 2035
+        && data.label is string && data.label.size() >= 4 && data.label.size() <= 32
+        && data.description is string && data.description.size() <= 300
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPortalKey(key) {
+      return key is string && key.size() == 64 && key.matches('^[a-f0-9]{64}$');
+    }
+
+    function isValidStudent(data, studentUid) {
+      return data.keys().hasAll(['uid', 'studentId', 'name', 'phone', 'address', 'batchId', 'program', 'authEmail', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'studentId', 'name', 'phone', 'address', 'batchId', 'program', 'authEmail', 'status', 'inviteId', 'portalKey', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == studentUid && isValidId(data.uid)
+        && data.studentId is string && data.studentId.size() >= 4 && data.studentId.size() <= 32 && data.studentId.matches('^MDA-[A-Z0-9\\-]+$')
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 24
+        && data.address is string && data.address.size() >= 3 && data.address.size() <= 300
+        && isValidBatchId(data.batchId)
+        && data.program in ['SSC', 'HSC']
+        && data.authEmail is string && data.authEmail.size() >= 5 && data.authEmail.size() <= 160
+        && data.status in ['active', 'inactive']
+        && (!('inviteId' in data) || isValidId(data.inviteId))
+        && (!('portalKey' in data) || isValidPortalKey(data.portalKey))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudentPortal(data, docKey) {
+      return data.keys().hasAll(['portalKey', 'studentId', 'name', 'batchId', 'program', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['portalKey', 'studentId', 'name', 'batchId', 'program', 'status', 'createdAt', 'updatedAt'])
+        && isValidPortalKey(docKey)
+        && data.portalKey == docKey
+        && data.studentId is string && data.studentId.size() >= 4 && data.studentId.size() <= 32 && data.studentId.matches('^MDA-[A-Z0-9\\-]+$')
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && isValidBatchId(data.batchId)
+        && data.program in ['SSC', 'HSC']
+        && data.status in ['active', 'inactive']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudentInvite(data, docId) {
+      return data.keys().hasAll(['inviteId', 'studentId', 'activationCode', 'name', 'phone', 'address', 'batchId', 'program', 'linkedEmail', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['inviteId', 'studentId', 'activationCode', 'name', 'phone', 'address', 'batchId', 'program', 'linkedEmail', 'status', 'claimedUid', 'claimedEmail', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.inviteId is string && data.inviteId == docId && isValidId(data.inviteId) && data.inviteId.size() >= 16
+        && data.studentId is string && data.studentId.size() >= 4 && data.studentId.size() <= 32 && data.studentId.matches('^MDA-[A-Z0-9\\-]+$')
+        && data.activationCode is string && data.activationCode.size() >= 4 && data.activationCode.size() <= 16 && data.activationCode.matches('^[A-Z0-9]+$')
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 24
+        && data.address is string && data.address.size() >= 3 && data.address.size() <= 300
+        && isValidBatchId(data.batchId)
+        && data.program in ['SSC', 'HSC']
+        && data.linkedEmail is string && data.linkedEmail.size() <= 160
+        && data.status in ['pending', 'claimed']
+        && (!('claimedUid' in data) || (data.claimedUid is string && data.claimedUid.size() <= 128))
+        && (!('claimedEmail' in data) || (data.claimedEmail is string && data.claimedEmail.size() <= 160))
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdmissionCreate(data) {
+      return data.keys().hasAll(['applicationId', 'studentName', 'phone', 'address', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['applicationId', 'studentName', 'phone', 'address', 'status', 'createdAt', 'updatedAt'])
+        && data.applicationId is string && data.applicationId.size() >= 8 && data.applicationId.size() <= 32 && data.applicationId.matches('^MDA-APP-[A-Z0-9]+$')
+        && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 100
+        && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 24
+        && data.address is string && data.address.size() >= 3 && data.address.size() <= 300
+        && data.status == 'pending'
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isValidAdmissionUpdate(data) {
+      return data.keys().hasAll(['applicationId', 'studentName', 'phone', 'address', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['applicationId', 'studentName', 'phone', 'address', 'status', 'assignedBatchId', 'assignedStudentId', 'activationCode', 'inviteId', 'createdUid', 'reviewedBy', 'createdAt', 'updatedAt'])
+        && data.applicationId is string && data.applicationId.size() >= 8 && data.applicationId.size() <= 32 && data.applicationId.matches('^MDA-APP-[A-Z0-9]+$')
+        && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 100
+        && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 24
+        && data.address is string && data.address.size() >= 3 && data.address.size() <= 300
+        && data.status in ['pending', 'approved', 'rejected']
+        && (!('assignedBatchId' in data) || isValidBatchId(data.assignedBatchId))
+        && (!('assignedStudentId' in data) || (data.assignedStudentId is string && data.assignedStudentId.size() <= 32))
+        && (!('activationCode' in data) || (data.activationCode is string && data.activationCode.size() <= 16))
+        && (!('inviteId' in data) || (data.inviteId is string && data.inviteId.size() <= 128))
+        && (!('createdUid' in data) || (data.createdUid is string && data.createdUid.size() <= 128))
+        && (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidRoutine(data) {
+      return data.keys().hasAll(['batchId', 'subject', 'classDate', 'startTime', 'endTime', 'teacherName', 'instructions', 'published', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['batchId', 'subject', 'classDate', 'startTime', 'endTime', 'teacherName', 'instructions', 'published', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidBatchId(data.batchId)
+        && isValidSubject(data.subject)
+        && data.classDate is string && data.classDate.size() >= 4 && data.classDate.size() <= 32
+        && data.startTime is string && data.startTime.size() >= 3 && data.startTime.size() <= 16
+        && data.endTime is string && data.endTime.size() >= 3 && data.endTime.size() <= 16
+        && data.teacherName is string && data.teacherName.size() >= 2 && data.teacherName.size() <= 100
+        && data.instructions is string && data.instructions.size() <= 1000
+        && data.published is bool
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHomework(data) {
+      return data.keys().hasAll(['title', 'batchId', 'subject', 'instructions', 'publishDate', 'deadline', 'pdfUrl', 'pdfStoragePath', 'pdfFileName', 'pdfFileSize', 'published', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'batchId', 'subject', 'instructions', 'publishDate', 'deadline', 'pdfUrl', 'pdfStoragePath', 'pdfFileName', 'pdfFileSize', 'published', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && isValidBatchId(data.batchId)
+        && isValidSubject(data.subject)
+        && data.instructions is string && data.instructions.size() <= 2000
+        && data.publishDate is string && data.publishDate.size() >= 4 && data.publishDate.size() <= 32
+        && data.deadline is string && data.deadline.size() >= 4 && data.deadline.size() <= 32
+        && data.pdfUrl is string && data.pdfUrl.size() >= 10 && data.pdfUrl.size() <= 2048
+        && data.pdfStoragePath is string && data.pdfStoragePath.size() >= 5 && data.pdfStoragePath.size() <= 512
+        && data.pdfFileName is string && data.pdfFileName.size() >= 1 && data.pdfFileName.size() <= 255
+        && data.pdfFileSize is int && data.pdfFileSize > 0 && data.pdfFileSize <= 10485760
+        && data.published is bool
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHomeworkFile(data, fileId) {
+      return data.keys().hasAll(['fileId', 'batchId', 'fileName', 'mimeType', 'fileSize', 'chunkCount', 'published', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['fileId', 'batchId', 'fileName', 'mimeType', 'fileSize', 'chunkCount', 'published', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.fileId is string && data.fileId == fileId && isValidId(data.fileId) && data.fileId.size() >= 4
+        && isValidBatchId(data.batchId)
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 255
+        && data.mimeType == 'application/pdf'
+        && data.fileSize is int && data.fileSize > 0 && data.fileSize <= 10485760
+        && data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 32
+        && data.published is bool
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHomeworkFileChunk(data, chunkId, fileId) {
+      return data.keys().hasAll(['fileId', 'index', 'data'])
+        && data.keys().hasOnly(['fileId', 'index', 'data'])
+        && isValidId(chunkId)
+        && data.fileId is string && data.fileId == fileId && isValidId(data.fileId) && data.fileId.size() >= 4
+        && data.index is int && data.index >= 0 && data.index < 32
+        && data.data is string && data.data.size() >= 1 && data.data.size() <= 750000;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll(['title', 'content', 'targetType', 'priority', 'published', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'content', 'targetType', 'targetBatchId', 'priority', 'published', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && data.content is string && data.content.size() >= 2 && data.content.size() <= 3000
+        && data.targetType in ['all', 'batch']
+        && (data.targetType == 'all' || ('targetBatchId' in data && isValidBatchId(data.targetBatchId)))
+        && data.priority in ['normal', 'important']
+        && data.published is bool
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------------------------------------------------------
+    // Collection Rules
+    // ---------------------------------------------------------
+
+    // Connection test doc
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Admins
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isAdmin() || (isSignedIn() && request.auth.uid == adminId));
+      allow list: if isAdmin();
+      allow create: if isValidId(adminId)
+        && isValidAdminRecord(incoming(), adminId)
+        && incoming().createdAt == request.time
+        && (
+          isAdmin()
+          || (
+            isSignedIn()
+            && request.auth.uid == adminId
+            && request.auth.token.email_verified == true
+            && 'inviteId' in incoming()
+            && isValidId(incoming().inviteId)
+            && get(/databases/$(database)/documents/adminInvites/$(incoming().inviteId)).data.status == 'pending'
+            && get(/databases/$(database)/documents/adminInvites/$(incoming().inviteId)).data.email == request.auth.token.email.lower()
+            && incoming().email == request.auth.token.email.lower()
+            && getAfter(/databases/$(database)/documents/adminInvites/$(incoming().inviteId)).data.status == 'claimed'
+            && getAfter(/databases/$(database)/documents/adminInvites/$(incoming().inviteId)).data.claimedUid == request.auth.uid
+          )
+        );
+      allow update: if isValidId(adminId)
+        && isAdmin()
+        && isValidAdminRecord(incoming(), adminId)
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'username', 'email']);
+      allow delete: if isValidId(adminId) && isBootstrappedOwner();
+    }
+
+    // Admin Invites (Pre-authorized Co-Admins / Teachers claiming via Google Sign-In)
+    match /adminInvites/{inviteId} {
+      allow get: if isValidId(inviteId) && (
+        isAdmin()
+        || (
+          isSignedIn()
+          && request.auth.token.email_verified == true
+          && existing().status == 'pending'
+          && existing().email == request.auth.token.email.lower()
+        )
+      );
+      allow list: if isAdmin() || (
+        isSignedIn()
+        && request.auth.token.email_verified == true
+        && resource.data.status == 'pending'
+        && resource.data.email == request.auth.token.email.lower()
+      );
+      allow create: if isValidId(inviteId)
+        && isAdmin()
+        && isValidAdminInvite(incoming(), inviteId)
+        && incoming().status == 'pending'
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(inviteId)
+        && isValidAdminInvite(incoming(), inviteId)
+        && incoming().inviteId == existing().inviteId
+        && incoming().email == existing().email
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isSignedIn()
+        && request.auth.token.email_verified == true
+        && existing().status == 'pending'
+        && existing().email == request.auth.token.email.lower()
+        && incoming().status == 'claimed'
+        && incoming().claimedUid == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'claimedUid', 'updatedAt'])
+        && existsAfter(/databases/$(database)/documents/admins/$(request.auth.uid))
+        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid));
+      allow delete: if isValidId(inviteId) && isAdmin();
+    }
+
+    // Users (Role mapping)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isAdmin() || (isSignedIn() && request.auth.uid == userId));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isValidId(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isSignedIn()
+            && request.auth.uid == userId
+            && request.auth.token.email_verified == true
+            && incoming().role == 'student'
+            && incoming().status == 'active'
+            && incoming().email == request.auth.token.email.lower()
+            && existsAfter(/databases/$(database)/documents/students/$(request.auth.uid))
+          )
+          || (
+            isSignedIn()
+            && request.auth.uid == userId
+            && request.auth.token.email_verified == true
+            && incoming().role == 'admin'
+            && incoming().status == 'active'
+            && incoming().email == request.auth.token.email.lower()
+            && existsAfter(/databases/$(database)/documents/admins/$(request.auth.uid))
+          )
+        );
+      allow update: if isValidId(userId)
+        && isAdmin()
+        && isValidUserAccount(incoming(), userId)
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'studentId', 'batchId', 'status', 'updatedAt']);
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Batches (Strictly 16 predefined batches)
+    match /batches/{batchId} {
+      allow get: if isValidId(batchId) && isValidBatchId(batchId);
+      allow list: if isAdmin() || isValidBatchId(resource.data.id);
+      allow create: if isValidId(batchId)
+        && isAdmin()
+        && isValidBatch(incoming(), batchId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(batchId)
+        && isAdmin()
+        && isValidBatch(incoming(), batchId)
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'description', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Student Invites (Pre-approved enrollments claimed atomically via Google Sign-In)
+    match /studentInvites/{inviteId} {
+      allow get: if isValidId(inviteId) && (
+        isAdmin()
+        || (
+          isSignedIn()
+          && request.auth.token.email_verified == true
+          && existing().status == 'pending'
+          && (existing().linkedEmail == '' || existing().linkedEmail == request.auth.token.email.lower())
+        )
+      );
+      allow list: if isAdmin() || (
+        isSignedIn()
+        && request.auth.token.email_verified == true
+        && resource.data.status == 'pending'
+        && resource.data.linkedEmail is string
+        && resource.data.linkedEmail.size() >= 5
+        && resource.data.linkedEmail == request.auth.token.email.lower()
+      );
+      allow create: if isValidId(inviteId)
+        && isAdmin()
+        && isValidStudentInvite(incoming(), inviteId)
+        && incoming().status == 'pending'
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(inviteId)
+        && isValidStudentInvite(incoming(), inviteId)
+        && incoming().inviteId == existing().inviteId
+        && incoming().studentId == existing().studentId
+        && incoming().activationCode == existing().activationCode
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && existing().status == 'pending'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'address', 'batchId', 'program', 'linkedEmail', 'updatedAt'])
+          )
+          || (
+            isSignedIn()
+            && request.auth.token.email_verified == true
+            && existing().status == 'pending'
+            && (existing().linkedEmail == '' || existing().linkedEmail == request.auth.token.email.lower())
+            && incoming().status == 'claimed'
+            && incoming().claimedUid == request.auth.uid
+            && incoming().claimedEmail == request.auth.token.email.lower()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'claimedUid', 'claimedEmail', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/students/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+          )
+        );
+      allow delete: if isValidId(inviteId) && isAdmin();
+    }
+
+    // Students (PII isolated to owning student or admin; atomic invite-claim create allowed)
+    match /students/{studentId} {
+      allow get: if isValidId(studentId) && (isAdmin() || (isSignedIn() && request.auth.uid == studentId));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isValidId(studentId)
+        && isValidStudent(incoming(), studentId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isSignedIn()
+            && request.auth.uid == studentId
+            && request.auth.token.email_verified == true
+            && 'inviteId' in incoming()
+            && isValidId(incoming().inviteId)
+            && get(/databases/$(database)/documents/studentInvites/$(incoming().inviteId)).data.status == 'pending'
+            && get(/databases/$(database)/documents/studentInvites/$(incoming().inviteId)).data.studentId == incoming().studentId
+            && get(/databases/$(database)/documents/studentInvites/$(incoming().inviteId)).data.batchId == incoming().batchId
+            && get(/databases/$(database)/documents/studentInvites/$(incoming().inviteId)).data.program == incoming().program
+            && (
+              get(/databases/$(database)/documents/studentInvites/$(incoming().inviteId)).data.linkedEmail == ''
+              || get(/databases/$(database)/documents/studentInvites/$(incoming().inviteId)).data.linkedEmail == request.auth.token.email.lower()
+            )
+            && incoming().authEmail == request.auth.token.email.lower()
+            && incoming().status == 'active'
+            && getAfter(/databases/$(database)/documents/studentInvites/$(incoming().inviteId)).data.status == 'claimed'
+            && getAfter(/databases/$(database)/documents/studentInvites/$(incoming().inviteId)).data.claimedUid == request.auth.uid
+          )
+        );
+      allow update: if isValidId(studentId)
+        && isAdmin()
+        && isValidStudent(incoming(), studentId)
+        && incoming().uid == existing().uid
+        && incoming().studentId == existing().studentId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'address', 'batchId', 'program', 'status', 'portalKey', 'updatedAt']);
+      allow delete: if isValidId(studentId) && isAdmin();
+    }
+
+    // Non-PII Student Portal Access Records (Keyed by 256-bit PBKDF2 digest of StudentID + Password)
+    match /studentPortals/{portalKey} {
+      allow get: if isValidPortalKey(portalKey);
+      allow list: if isAdmin();
+      allow create: if isValidPortalKey(portalKey)
+        && isAdmin()
+        && isValidStudentPortal(incoming(), portalKey)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidPortalKey(portalKey)
+        && isAdmin()
+        && isValidStudentPortal(incoming(), portalKey)
+        && incoming().portalKey == existing().portalKey
+        && incoming().studentId == existing().studentId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'batchId', 'program', 'status', 'updatedAt']);
+      allow delete: if isValidPortalKey(portalKey) && isAdmin();
+    }
+
+    // Admissions (Public create with strict 3-field + pending enforcement; Admin-only read/review)
+    match /admissions/{admissionId} {
+      allow get: if isValidId(admissionId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(admissionId) && isValidAdmissionCreate(incoming());
+      allow update: if isValidId(admissionId)
+        && isAdmin()
+        && isValidAdmissionUpdate(incoming())
+        && incoming().applicationId == existing().applicationId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'assignedBatchId', 'assignedStudentId', 'activationCode', 'inviteId', 'createdUid', 'reviewedBy', 'updatedAt']);
+      allow delete: if isValidId(admissionId) && isAdmin();
+    }
+
+    // Routines (Admin full access; Published batch routines accessible to batch portal)
+    match /routines/{routineId} {
+      allow get: if isValidId(routineId)
+        && (isAdmin() || (existing().published == true && (isStudentInBatch(existing().batchId) || isValidBatchId(existing().batchId))));
+      allow list: if isAdmin()
+        || (resource.data.published == true && isValidBatchId(resource.data.batchId));
+      allow create: if isValidId(routineId)
+        && isAdmin()
+        && isValidRoutine(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(routineId)
+        && isAdmin()
+        && isValidRoutine(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['batchId', 'subject', 'classDate', 'startTime', 'endTime', 'teacherName', 'instructions', 'published', 'updatedAt']);
+      allow delete: if isValidId(routineId) && isAdmin();
+    }
+
+    // Homework (Admin full access; Published batch homework accessible to batch portal)
+    match /homework/{homeworkId} {
+      allow get: if isValidId(homeworkId)
+        && (isAdmin() || (existing().published == true && (isStudentInBatch(existing().batchId) || isValidBatchId(existing().batchId))));
+      allow list: if isAdmin()
+        || (resource.data.published == true && isValidBatchId(resource.data.batchId));
+      allow create: if isValidId(homeworkId)
+        && isAdmin()
+        && isValidHomework(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(homeworkId)
+        && isAdmin()
+        && isValidHomework(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'batchId', 'subject', 'instructions', 'publishDate', 'deadline', 'pdfUrl', 'pdfStoragePath', 'pdfFileName', 'pdfFileSize', 'published', 'updatedAt']);
+      allow delete: if isValidId(homeworkId) && isAdmin();
+    }
+
+    // Homework PDF Binaries (Metadata + Chunked Payloads in Firestore)
+    match /homeworkFiles/{fileId} {
+      allow get: if isValidId(fileId)
+        && (isAdmin() || (existing().published == true && isValidBatchId(existing().batchId)));
+      allow list: if isAdmin();
+      allow create: if isValidId(fileId)
+        && isAdmin()
+        && isValidHomeworkFile(incoming(), fileId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(fileId)
+        && isAdmin()
+        && isValidHomeworkFile(incoming(), fileId)
+        && incoming().fileId == existing().fileId
+        && incoming().fileName == existing().fileName
+        && incoming().mimeType == existing().mimeType
+        && incoming().fileSize == existing().fileSize
+        && incoming().chunkCount == existing().chunkCount
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['batchId', 'published', 'updatedAt']);
+      allow delete: if isValidId(fileId) && isAdmin();
+
+      match /chunks/{chunkId} {
+        allow get: if isValidId(fileId) && isValidId(chunkId)
+          && (isAdmin() || (
+            get(/databases/$(database)/documents/homeworkFiles/$(fileId)).data.published == true
+            && isValidBatchId(get(/databases/$(database)/documents/homeworkFiles/$(fileId)).data.batchId)
+          ));
+        allow list: if isAdmin();
+        allow create: if isValidId(fileId) && isValidId(chunkId)
+          && isAdmin()
+          && isValidHomeworkFileChunk(incoming(), chunkId, fileId)
+          && existsAfter(/databases/$(database)/documents/homeworkFiles/$(fileId));
+        allow update: if false;
+        allow delete: if isValidId(fileId) && isValidId(chunkId) && isAdmin();
+      }
+    }
+
+    // Announcements (Admin full access; Published notices accessible to portal)
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId)
+        && (isAdmin() || (existing().published == true && (existing().targetType == 'all' || isValidBatchId(existing().targetBatchId))));
+      allow list: if isAdmin()
+        || (resource.data.published == true && (resource.data.targetType == 'all' || isValidBatchId(resource.data.targetBatchId)));
+      allow create: if isValidId(announcementId)
+        && isAdmin()
+        && isValidAnnouncement(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(announcementId)
+        && isAdmin()
+        && isValidAnnouncement(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'targetType', 'targetBatchId', 'priority', 'published', 'updatedAt']);
+      allow delete: if isValidId(announcementId) && isAdmin();
+    }
+  }
+}

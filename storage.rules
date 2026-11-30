@@ -1,0 +1,35 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdminUser() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'asbcompany24@gmail.com' && request.auth.token.email_verified == true)
+        || firestore.exists(/databases/ai-studio-95b8c4b1-f584-4f24-b9b3-9d2729cf9888/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    match /homework/{batchId}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isAdminUser()
+        && batchId in [
+          'SSC_2028', 'SSC_2029', 'SSC_2030', 'SSC_2031',
+          'SSC_2032', 'SSC_2033', 'SSC_2034', 'SSC_2035',
+          'HSC_2028', 'HSC_2029', 'HSC_2030', 'HSC_2031',
+          'HSC_2032', 'HSC_2033', 'HSC_2034', 'HSC_2035'
+        ]
+        && request.resource != null
+        && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType == 'application/pdf';
+      allow delete: if isAdminUser();
+    }
+  }
+}
