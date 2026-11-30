@@ -58,6 +58,88 @@
   background-size: 48px 48px;
 }
 
+/* Flying helicopter & trailing poster animations */
+@keyframes helicopter-fly {
+  0% {
+    transform: translate3d(105vw, 0px, 0);
+  }
+  20% {
+    transform: translate3d(72vw, 14px, 0);
+  }
+  45% {
+    transform: translate3d(42vw, -10px, 0);
+  }
+  70% {
+    transform: translate3d(12vw, 12px, 0);
+  }
+  100% {
+    transform: translate3d(-460px, -4px, 0);
+  }
+}
+
+@keyframes helicopter-bob {
+  0%, 100% {
+    transform: translateY(0px) rotate(-2.5deg);
+  }
+  50% {
+    transform: translateY(-5px) rotate(-0.5deg);
+  }
+}
+
+@keyframes rotor-blade {
+  0%, 100% {
+    transform: scaleX(1);
+    opacity: 0.95;
+  }
+  50% {
+    transform: scaleX(0.12);
+    opacity: 0.55;
+  }
+}
+
+@keyframes tail-rotor-spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes poster-flutter {
+  0%, 100% {
+    transform: translateY(0px) skewY(-0.8deg) rotate(0.6deg);
+  }
+  50% {
+    transform: translateY(3px) skewY(1deg) rotate(-0.8deg);
+  }
+}
+
+.animate-helicopter-fly {
+  animation: helicopter-fly 18s linear infinite;
+  will-change: transform;
+}
+
+.animate-helicopter-bob {
+  animation: helicopter-bob 2.2s ease-in-out infinite;
+}
+
+.animate-rotor-blade {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: rotor-blade 0.09s linear infinite;
+}
+
+.animate-tail-rotor {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tail-rotor-spin 0.16s linear infinite;
+}
+
+.animate-poster-flutter {
+  animation: poster-flutter 1.6s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
