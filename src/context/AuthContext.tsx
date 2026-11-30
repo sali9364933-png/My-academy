@@ -1,12 +1,14 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import {
+  getRedirectResult,
   onAuthStateChanged,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type User,
 } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, type DocumentSnapshot } from 'firebase/firestore';
 import { auth, db, googleProvider } from '../firebase/config';
 import {
   claimMatchingAdminInviteForGoogleUser,
@@ -28,10 +30,12 @@ interface AuthContextValue {
   studentProfile: StudentProfile | null;
   adminRecord: AdminRecord | null;
   adminFirestoreAuthorized: boolean;
+  authError: string | null;
   loginStudentWithId: (studentId: string, password: string) => Promise<void>;
   loginStudentWithGoogle: () => Promise<User>;
   claimStudentWithCode: (studentId: string, activationCode: string) => Promise<void>;
   loginWithGoogle: () => Promise<User>;
+  loginWithGoogleRedirect: () => Promise<void>;
   loginAdminWithCredentials: (
     username: string,
     password: string
@@ -53,6 +57,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [studentProfile, setStudentProfile] = useState<StudentProfile | null>(null);
   const [adminRecord, setAdminRecord] = useState<AdminRecord | null>(null);
   const [adminFirestoreAuthorized, setAdminFirestoreAuthorized] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
 
   const inFlightProfileLoad = React.useRef<Map<string, Promise<void>>>(new Map());
   const activePortalKeyRef = React.useRef<string | null>(null);
@@ -113,10 +118,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const isOwnerEmail =
         firebaseUser.email?.toLowerCase() === BOOTSTRAP_OWNER_EMAIL && firebaseUser.emailVerified;
 
+      setAuthError(null);
+
       try {
         // 1. Check /admins/{uid}, bootstrapped owner, or pending adminInvite
-        let adminSnap = await getDoc(doc(db, 'admins', firebaseUser.uid));
-        if (!adminSnap.exists() && !isOwnerEmail && firebaseUser.email && firebaseUser.emailVerified) {
+        let adminSnap: DocumentSnapshot | null = null;
+        try {
+          adminSnap = await getDoc(doc(db, 'admins', firebaseUser.uid));
+        } catch (err) {
+          if (!isOwnerEmail) {
+            throw err;
+          }
+        }
+
+        if ((!adminSnap || !adminSnap.exists()) && !isOwnerEmail && firebaseUser.email && firebaseUser.emailVerified) {
           const claimedAdmin = await claimMatchingAdminInviteForGoogleUser(firebaseUser).catch(
             () => false
           );
@@ -124,24 +139,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             adminSnap = await getDoc(doc(db, 'admins', firebaseUser.uid));
           }
         }
-        if (adminSnap.exists() || isOwnerEmail) {
-          if (!adminSnap.exists() && isOwnerEmail) {
+        if ((adminSnap && adminSnap.exists()) || isOwnerEmail) {
+          if ((!adminSnap || !adminSnap.exists()) && isOwnerEmail) {
             await ensureAdminDocument(
               firebaseUser.uid,
               'OwnerAdmin',
               firebaseUser.displayName || 'Academy Administrator',
               firebaseUser.email || BOOTSTRAP_OWNER_EMAIL
-            );
+            ).catch(() => {});
           }
-          const refreshedAdminSnap = adminSnap.exists()
-            ? adminSnap
-            : await getDoc(doc(db, 'admins', firebaseUser.uid));
+          let refreshedAdminSnap: DocumentSnapshot | null = adminSnap && adminSnap.exists() ? adminSnap : null;
+          if (!refreshedAdminSnap && isOwnerEmail) {
+            refreshedAdminSnap = await getDoc(doc(db, 'admins', firebaseUser.uid)).catch(() => null);
+          }
 
-          const data = refreshedAdminSnap.data();
+          const data = refreshedAdminSnap?.data();
           activePortalKeyRef.current = null;
           setAdminRecord({
             uid: firebaseUser.uid,
-            username: String(data?.username ?? 'Admin'),
+            username: String(data?.username ?? (isOwnerEmail ? 'OwnerAdmin' : 'Admin')),
             displayName: String(data?.displayName ?? firebaseUser.displayName ?? 'Academy Administrator'),
             email: String(data?.email ?? firebaseUser.email ?? ''),
             role: 'admin',
@@ -205,7 +221,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setStudentProfile(null);
         setAdminRecord(null);
         setAdminFirestoreAuthorized(false);
-      } catch {
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Unable to verify account role.';
+        setAuthError(msg);
         setRole(null);
         setStudentProfile(null);
         setAdminRecord(null);
@@ -220,6 +238,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    void getRedirectResult(auth).catch((error) => {
+      const msg = error instanceof Error ? error.message : 'Google redirect sign-in failed.';
+      setAuthError(msg);
+    });
+
     const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
       setUser(firebaseUser);
       await loadUserRoleAndProfile(firebaseUser);
@@ -295,10 +318,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const loginWithGoogle = useCallback(async () => {
+    setAuthError(null);
     const result = await signInWithPopup(auth, googleProvider);
     await loadUserRoleAndProfile(result.user);
     return result.user;
   }, [loadUserRoleAndProfile]);
+
+  const loginWithGoogleRedirect = useCallback(async () => {
+    setAuthError(null);
+    await signInWithRedirect(auth, googleProvider);
+  }, []);
 
   const loginStudentWithGoogle = useCallback(async () => {
     const result = await signInWithPopup(auth, googleProvider);
@@ -404,7 +433,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider
+      <AuthContext.Provider
       value={{
         authReady,
         user,
@@ -412,10 +441,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         studentProfile,
         adminRecord,
         adminFirestoreAuthorized,
+        authError,
         loginStudentWithId,
         loginStudentWithGoogle,
         claimStudentWithCode,
         loginWithGoogle,
+        loginWithGoogleRedirect,
         loginAdminWithCredentials,
         claimInitialAdmin,
         logout,

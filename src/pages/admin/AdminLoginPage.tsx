@@ -23,9 +23,11 @@ export function AdminLoginPage() {
     user,
     role,
     adminFirestoreAuthorized,
+    authError,
     loginAdminWithCredentials,
     claimInitialAdmin,
     loginWithGoogle,
+    loginWithGoogleRedirect,
     logout,
   } = useAuth();
   const { showToast } = useToast();
@@ -41,6 +43,7 @@ export function AdminLoginPage() {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [offerRedirectFallback, setOfferRedirectFallback] = useState(false);
 
   useEffect(() => {
     fetch('/api/auth/admin-status')
@@ -109,15 +112,49 @@ export function AdminLoginPage() {
 
   const handleGoogleAdminSignIn = async () => {
     setNotice(null);
+    setOfferRedirectFallback(false);
     setGoogleLoading(true);
     try {
       const signedInUser = await loginWithGoogle();
       showToast('success', 'Google Sign-In Successful', signedInUser.email || 'Checking admin authorization...');
     } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Google Sign-In failed.';
-      setNotice(msg);
-      showToast('error', 'Google Sign-In Failed', msg);
+      const code = typeof error === 'object' && error !== null && 'code' in error ? String((error as { code?: unknown }).code) : '';
+      const rawMsg = error instanceof Error ? error.message : 'Google Sign-In failed.';
+
+      if (code === 'auth/unauthorized-domain' || rawMsg.includes('unauthorized-domain')) {
+        const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+        setNotice(
+          `Domain "${host}" is not authorized in Firebase Auth yet. Add "${host}" in Firebase Console -> Authentication -> Settings -> Authorized domains.`
+        );
+        showToast('error', 'Unauthorized Domain', `Add ${host} to Firebase Authorized Domains.`);
+      } else if (
+        code === 'auth/popup-blocked' ||
+        code === 'auth/popup-closed-by-user' ||
+        code === 'auth/cancelled-popup-request' ||
+        code === 'auth/operation-not-supported-in-this-environment'
+      ) {
+        setOfferRedirectFallback(true);
+        setNotice(
+          'Google popup was blocked or closed on this browser. Tap "Sign in with Google (Redirect)" below to sign in without a popup.'
+        );
+      } else {
+        setNotice(rawMsg);
+        showToast('error', 'Google Sign-In Failed', rawMsg);
+      }
     } finally {
+      setGoogleLoading(false);
+    }
+  };
+
+  const handleGoogleRedirectSignIn = async () => {
+    setNotice(null);
+    setGoogleLoading(true);
+    try {
+      await loginWithGoogleRedirect();
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'Google redirect sign-in failed.';
+      setNotice(msg);
+      showToast('error', 'Redirect Sign-In Failed', msg);
       setGoogleLoading(false);
     }
   };
@@ -182,12 +219,22 @@ export function AdminLoginPage() {
             </div>
           )}
 
-          {notice && (
+          {(notice || authError) && (
             <div
               role="alert"
-              className="mt-5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200 leading-relaxed"
+              className="mt-5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200 leading-relaxed space-y-2.5"
             >
-              {notice}
+              <p>{notice || authError}</p>
+              {offerRedirectFallback && (
+                <button
+                  type="button"
+                  onClick={handleGoogleRedirectSignIn}
+                  disabled={googleLoading}
+                  className="w-full rounded-lg bg-[#0B3D91] px-3 py-2 text-xs font-semibold text-white hover:bg-[#134db3] disabled:opacity-60"
+                >
+                  Sign in with Google (Redirect Mode)
+                </button>
+              )}
             </div>
           )}
 
@@ -217,6 +264,14 @@ export function AdminLoginPage() {
                 />
               </svg>
               <span>{googleLoading ? 'Connecting Google...' : 'Continue with Google'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleGoogleRedirectSignIn}
+              disabled={googleLoading}
+              className="w-full text-center text-[11px] text-[#22D3EE] hover:underline disabled:opacity-60"
+            >
+              Popup blocked on mobile? Tap here to sign in via Redirect
             </button>
             <p className="text-[11px] text-center text-slate-400">
               Works directly for Owner Admin (<span className="font-mono-tabular">asbcompany24@gmail.com</span>) &amp; authorized teachers.
