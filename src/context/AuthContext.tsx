@@ -23,6 +23,13 @@ import type { AdminRecord, StudentProfile, UserRole } from '../types';
 
 const BOOTSTRAP_OWNER_EMAIL = 'asbcompany24@gmail.com';
 
+function usernameToAdminEmailClient(username: string): string {
+  const trimmed = username.trim().toLowerCase();
+  if (trimmed.includes('@')) return trimmed;
+  const slug = trimmed.replace(/[^a-z0-9._-]/g, '') || 'admin';
+  return `${slug}@admin.maayerdoya.academy`;
+}
+
 interface AuthContextValue {
   authReady: boolean;
   user: User | null;
@@ -73,9 +80,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (!portalKey) {
             const res = await fetch('/api/auth/student-session', { credentials: 'include' });
             if (res.ok) {
-              const data = (await res.json()) as { authenticated?: boolean; portalKey?: string };
-              if (data.authenticated && data.portalKey) {
-                portalKey = data.portalKey;
+              const contentType = res.headers.get('content-type') || '';
+              if (contentType.includes('application/json')) {
+                const data = (await res.json()) as {
+                  authenticated?: boolean;
+                  portalKey?: string;
+                };
+                if (data.authenticated && data.portalKey) {
+                  portalKey = data.portalKey;
+                }
               }
             }
           }
@@ -203,12 +216,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
 
         // 3. Check if logged in as mapped admin email without /admins doc yet
-        if (firebaseUser.email?.toLowerCase() === 'rabin@admin.maayerdoya.academy') {
+        if (firebaseUser.email?.toLowerCase().endsWith('@admin.maayerdoya.academy')) {
+          const fallbackName = firebaseUser.email.split('@')[0] || 'Admin';
           setRole('admin');
           setAdminRecord({
             uid: firebaseUser.uid,
-            username: 'Rabin',
-            displayName: 'Sir Robin (Admin)',
+            username: fallbackName,
+            displayName: `${fallbackName} (Pending Authorization)`,
             email: firebaseUser.email,
             role: 'admin',
           });
@@ -305,16 +319,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setAdminRecord(null);
     setAdminFirestoreAuthorized(false);
 
-    // Persist session via signed HttpOnly cookie so page reload keeps student logged in
-    void fetch('/api/auth/student-session', {
-      method: 'POST',
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-      },
-      body: JSON.stringify({ portalKey: verified.portalKey }),
-    }).catch(() => {});
+    // Persist session via signed HttpOnly cookie
+    try {
+      await fetch('/api/auth/student-session', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: JSON.stringify({ portalKey: verified.portalKey }),
+      });
+    } catch {
+      // Static preview or transient network error; portal state remains active in memory
+    }
   }, []);
 
   const loginWithGoogle = useCallback(async () => {
@@ -348,37 +366,85 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const loginAdminWithCredentials = useCallback(
     async (username: string, password: string) => {
-      const response = await fetch('/api/auth/admin-login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password }),
-      });
-      const data = (await response.json()) as {
-        ok: boolean;
-        message?: string;
+      const cleanUsername = username.trim();
+      const mappedEmail = usernameToAdminEmailClient(cleanUsername);
+
+      let serverCode: string | undefined;
+      let serverMessage: string | undefined;
+      let serverHandled = false;
+
+      try {
+        const response = await fetch('/api/auth/admin-login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: cleanUsername, password }),
+        });
+
+        const contentType = response.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+          const data = (await response.json()) as {
+            ok: boolean;
+            message?: string;
+            code?: string;
+            authEmail?: string;
+            emailAuthEnabled?: boolean;
+            errorCode?: string;
+          };
+
+          if (response.ok && data.ok) {
+            serverHandled = true;
+            if (!data.emailAuthEnabled) {
+              return {
+                emailAuthEnabled: false,
+                errorCode: data.errorCode || 'EMAIL_AUTH_DISABLED',
+              };
+            }
+            const targetEmail = data.authEmail || mappedEmail;
+            await signInWithEmailAndPassword(auth, targetEmail, password);
+            await loadUserRoleAndProfile(auth.currentUser);
+            return {
+              emailAuthEnabled: true,
+              errorCode: data.errorCode,
+            };
+          }
+
+          serverCode = data.code;
+          serverMessage = data.message;
+        }
+      } catch {
+        // Ignore server transport failures and attempt direct Firebase Email/Password sign-in
+      }
+
+      if (!serverHandled) {
+        try {
+          await signInWithEmailAndPassword(auth, mappedEmail, password);
+          await loadUserRoleAndProfile(auth.currentUser);
+          return { emailAuthEnabled: true };
+        } catch (fbErr) {
+          const fbCode =
+            typeof fbErr === 'object' && fbErr !== null && 'code' in fbErr
+              ? String((fbErr as { code?: unknown }).code)
+              : '';
+
+          if (fbCode === 'auth/operation-not-allowed') {
+            return { emailAuthEnabled: false, errorCode: 'EMAIL_AUTH_DISABLED' };
+          }
+
+          const err = new Error(
+            serverCode === 'ADMIN_UNCLAIMED'
+              ? serverMessage || 'Administrator credentials have not been set yet.'
+              : 'Invalid administrator username or password.'
+          ) as Error & { code?: string };
+          err.code = serverCode;
+          throw err;
+        }
+      }
+
+      const err = new Error(serverMessage || 'Administrator authentication failed.') as Error & {
         code?: string;
-        authEmail?: string;
-        emailAuthEnabled?: boolean;
-        errorCode?: string;
       };
-
-      if (!response.ok || !data.ok) {
-        const err = new Error(data.message || 'Administrator authentication failed.') as Error & {
-          code?: string;
-        };
-        err.code = data.code;
-        throw err;
-      }
-
-      if (data.emailAuthEnabled && data.authEmail) {
-        await signInWithEmailAndPassword(auth, data.authEmail, password);
-        await loadUserRoleAndProfile(auth.currentUser);
-      }
-
-      return {
-        emailAuthEnabled: Boolean(data.emailAuthEnabled),
-        errorCode: data.errorCode,
-      };
+      err.code = serverCode;
+      throw err;
     },
     [loadUserRoleAndProfile]
   );
@@ -388,8 +454,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const response = await fetch('/api/auth/admin-claim', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({ username: username.trim(), password }),
       });
+
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error(
+          'Server admin-claim endpoint is unavailable on this host. Sign in with Google first and create a Username & Password admin in the Dashboard.'
+        );
+      }
+
       const data = (await response.json()) as {
         ok: boolean;
         message?: string;
@@ -399,7 +473,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       };
 
       if (!response.ok || !data.ok) {
-        throw new Error(data.message || 'Unable to claim initial administrator credentials.');
+        throw new Error(data.message || 'Unable to set up administrator credentials.');
       }
 
       if (data.emailAuthEnabled && data.authEmail) {
@@ -433,7 +507,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-      <AuthContext.Provider
+    <AuthContext.Provider
       value={{
         authReady,
         user,

@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AtomMoleculeRain } from './components/AtomMoleculeRain';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { HelicopterBanner } from './components/HelicopterBanner';
 import { ProtectedRoute } from './components/ProtectedRoute';
@@ -30,6 +31,7 @@ export default function App() {
       <ToastProvider>
         <AuthProvider>
           <BrowserRouter>
+            <AtomMoleculeRain />
             <HelicopterBanner />
             <Routes>
               {/* Public Website */}

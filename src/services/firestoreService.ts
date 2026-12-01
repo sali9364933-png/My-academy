@@ -1,4 +1,9 @@
-import type { User } from 'firebase/auth';
+import {
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import {
   addDoc,
   collection,
@@ -18,7 +23,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { deleteObject, getDownloadURL, ref, uploadBytes } from 'firebase/storage';
-import { db, storage } from '../firebase/config';
+import { db, getSecondaryAuth, storage } from '../firebase/config';
 import { handleFirestoreError, OperationType } from '../firebase/errorHandler';
 import type {
   AdmissionRecord,
@@ -167,6 +172,67 @@ export async function createAdminInviteByEmail(params: {
     return inviteId;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `adminInvites/${inviteId}`);
+  }
+}
+
+export async function createUsernamePasswordAdmin(params: {
+  username: string;
+  password: string;
+  displayName: string;
+}): Promise<{ uid: string; username: string; authEmail: string }> {
+  const rawUsername = params.username.trim();
+  if (rawUsername.length < 2 || rawUsername.length > 64 || !/^[a-zA-Z0-9._@-]+$/.test(rawUsername)) {
+    throw new Error('Username must be 2–64 characters (letters, numbers, dot, underscore, or hyphen).');
+  }
+  const password = params.password;
+  if (password.length < 6 || password.length > 128) {
+    throw new Error('Password must be between 6 and 128 characters.');
+  }
+  const safeDisplayName = (params.displayName.trim() || rawUsername).slice(0, 100);
+  if (safeDisplayName.length < 2) {
+    throw new Error('Display name must be at least 2 characters.');
+  }
+
+  const lower = rawUsername.toLowerCase();
+  const slug = lower.includes('@') ? lower : lower.replace(/[^a-z0-9._-]/g, '') || 'admin';
+  const authEmail = lower.includes('@') ? lower : `${slug}@admin.maayerdoya.academy`;
+
+  const secondaryAuth = getSecondaryAuth();
+  let createdUid = '';
+
+  try {
+    try {
+      const cred = await createUserWithEmailAndPassword(secondaryAuth, authEmail, password);
+      createdUid = cred.user.uid;
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      if (code === 'auth/email-already-in-use') {
+        try {
+          const existingCred = await signInWithEmailAndPassword(secondaryAuth, authEmail, password);
+          createdUid = existingCred.user.uid;
+        } catch {
+          throw new Error(
+            `Username "${rawUsername}" already exists with a different password. Choose another username or enter the existing password.`
+          );
+        }
+      } else if (code === 'auth/operation-not-allowed') {
+        const disabledErr = new Error(
+          'Email/Password sign-in is disabled in Firebase Console. Enable Email/Password under Authentication -> Sign-in method first.'
+        ) as Error & { code?: string };
+        disabledErr.code = 'EMAIL_AUTH_DISABLED';
+        throw disabledErr;
+      } else {
+        throw err;
+      }
+    }
+
+    await ensureAdminDocument(createdUid, rawUsername, safeDisplayName, authEmail);
+    return { uid: createdUid, username: rawUsername, authEmail };
+  } finally {
+    await signOut(secondaryAuth).catch(() => {});
   }
 }
 

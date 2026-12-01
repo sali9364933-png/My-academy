@@ -20,6 +20,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import {
   createAdminInviteByEmail,
+  createUsernamePasswordAdmin,
   subscribeAdmissions,
   subscribeAdminHomework,
   subscribeAdminRoutines,
@@ -53,9 +54,11 @@ export function AdminDashboardPage() {
   const [show3DLab, setShow3DLab] = useState(true);
 
   const [showSyncAdmin, setShowSyncAdmin] = useState(false);
+  const [adminAddMode, setAdminAddMode] = useState<'credentials' | 'google'>('credentials');
   const [syncUsername, setSyncUsername] = useState('Rabin');
   const [syncName, setSyncName] = useState('Sir Robin');
   const [syncEmail, setSyncEmail] = useState('');
+  const [syncPassword, setSyncPassword] = useState('');
   const [syncing, setSyncing] = useState(false);
 
   useEffect(() => {
@@ -167,22 +170,38 @@ export function AdminDashboardPage() {
 
   const handleSyncAdminEmail = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || !syncEmail.trim()) return;
+    if (!user) return;
     setSyncing(true);
     try {
-      await createAdminInviteByEmail({
-        email: syncEmail,
-        username: syncUsername,
-        displayName: syncName,
-        adminUid: user.uid,
-      });
-      showToast(
-        'success',
-        'Co-Admin Authorized',
-        `${syncEmail.trim().toLowerCase()} can now sign in with Google on the Admin page.`
-      );
-      setSyncEmail('');
-      setShowSyncAdmin(false);
+      if (adminAddMode === 'credentials') {
+        const created = await createUsernamePasswordAdmin({
+          username: syncUsername,
+          password: syncPassword,
+          displayName: syncName,
+        });
+        showToast(
+          'success',
+          'Username & Password Admin Created',
+          `Admin "${created.username}" can now sign in with Username & Password without Google.`
+        );
+        setSyncPassword('');
+        setShowSyncAdmin(false);
+      } else {
+        if (!syncEmail.trim()) return;
+        await createAdminInviteByEmail({
+          email: syncEmail,
+          username: syncUsername,
+          displayName: syncName,
+          adminUid: user.uid,
+        });
+        showToast(
+          'success',
+          'Co-Admin Authorized',
+          `${syncEmail.trim().toLowerCase()} can now sign in with Google on the Admin page.`
+        );
+        setSyncEmail('');
+        setShowSyncAdmin(false);
+      }
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Unable to authorize co-admin.';
       showToast('error', 'Authorization Failed', msg);
@@ -227,40 +246,85 @@ export function AdminDashboardPage() {
           onSubmit={handleSyncAdminEmail}
           className="rounded-2xl border border-[#A855F7]/40 bg-[#0D1525] p-6 space-y-4"
         >
-          <div>
-            <h2 className="font-display text-base font-semibold text-white">
-              Authorize Teacher / Co-Admin Google Account
-            </h2>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Enter a co-admin or teacher&apos;s Gmail address (for example Sir Robin). They can
-              then click &ldquo;Continue with Google&rdquo; on the Admin Login page immediately.
-            </p>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="font-display text-base font-semibold text-white">
+                Create or Authorize Teacher / Co-Admin
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                {adminAddMode === 'credentials'
+                  ? 'Set a Username and Password so a teacher/admin can sign in on the Admin page without Google.'
+                  : 'Enter a co-admin or teacher Gmail address so they can sign in with Google.'}
+              </p>
+            </div>
+            <div className="inline-grid grid-cols-2 rounded-lg border border-white/10 bg-[#070B14] p-1 gap-1 self-start">
+              <button
+                type="button"
+                onClick={() => setAdminAddMode('credentials')}
+                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                  adminAddMode === 'credentials'
+                    ? 'bg-[#0B3D91] text-white'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Username &amp; Password
+              </button>
+              <button
+                type="button"
+                onClick={() => setAdminAddMode('google')}
+                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                  adminAddMode === 'google'
+                    ? 'bg-[#0B3D91] text-white'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Google Gmail
+              </button>
+            </div>
           </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <input
-              type="email"
-              required
-              value={syncEmail}
-              onChange={(e) => setSyncEmail(e.target.value)}
-              placeholder="Teacher Gmail (e.g. robin@gmail.com)"
-              className="rounded-lg border border-white/15 bg-[#070B14] px-3 py-2 text-xs text-white focus:border-[#A855F7] focus:outline-none"
-            />
-            <input
               type="text"
               required
+              minLength={2}
+              maxLength={64}
               value={syncUsername}
               onChange={(e) => setSyncUsername(e.target.value)}
-              placeholder="Username (Rabin)"
+              placeholder="Username (e.g. Rabin)"
               className="rounded-lg border border-white/15 bg-[#070B14] px-3 py-2 text-xs text-white focus:border-[#A855F7] focus:outline-none"
             />
             <input
               type="text"
               required
+              minLength={2}
+              maxLength={100}
               value={syncName}
               onChange={(e) => setSyncName(e.target.value)}
-              placeholder="Display Name (Sir Robin)"
+              placeholder="Display Name (e.g. Sir Robin)"
               className="rounded-lg border border-white/15 bg-[#070B14] px-3 py-2 text-xs text-white focus:border-[#A855F7] focus:outline-none"
             />
+            {adminAddMode === 'credentials' ? (
+              <input
+                type="password"
+                required
+                minLength={6}
+                maxLength={128}
+                value={syncPassword}
+                onChange={(e) => setSyncPassword(e.target.value)}
+                placeholder="Password (min 6 characters)"
+                className="rounded-lg border border-white/15 bg-[#070B14] px-3 py-2 text-xs text-white focus:border-[#A855F7] focus:outline-none"
+              />
+            ) : (
+              <input
+                type="email"
+                required
+                value={syncEmail}
+                onChange={(e) => setSyncEmail(e.target.value)}
+                placeholder="Teacher Gmail (e.g. robin@gmail.com)"
+                className="rounded-lg border border-white/15 bg-[#070B14] px-3 py-2 text-xs text-white focus:border-[#A855F7] focus:outline-none"
+              />
+            )}
           </div>
           <div className="flex items-center gap-3">
             <button
@@ -268,7 +332,11 @@ export function AdminDashboardPage() {
               disabled={syncing}
               className="rounded-lg bg-[#0B3D91] px-4 py-2 text-xs font-semibold text-white hover:bg-[#134db3] disabled:opacity-60"
             >
-              {syncing ? 'Authorizing...' : 'Authorize Google Access'}
+              {syncing
+                ? 'Saving...'
+                : adminAddMode === 'credentials'
+                  ? 'Create Username & Password Admin'
+                  : 'Authorize Google Access'}
             </button>
             <button
               type="button"

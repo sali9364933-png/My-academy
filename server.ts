@@ -41,9 +41,16 @@ function getFirebaseApiKey(): string {
   return getFirebaseAppletConfig().apiKey || '';
 }
 
-function getConfiguredUsername(): string {
+function getConfiguredUsername(): string | null {
   const envUser = process.env.ADMIN_USERNAME?.trim();
-  return envUser && envUser.length > 0 ? envUser : 'Rabin';
+  return envUser && envUser.length > 0 ? envUser : null;
+}
+
+function usernameToAdminEmail(username: string): string {
+  const trimmed = username.trim().toLowerCase();
+  if (trimmed.includes('@')) return trimmed;
+  const slug = trimmed.replace(/[^a-z0-9._-]/g, '') || 'admin';
+  return `${slug}@admin.maayerdoya.academy`;
 }
 
 function readClaimRecord(): ClaimRecord | null {
@@ -186,6 +193,19 @@ function verifyStudentSessionToken(token: string): string | null {
   }
 }
 
+function signAdminSessionToken(username: string): string {
+  const exp = Math.floor(Date.now() / 1000) + STUDENT_SESSION_TTL_SEC;
+  const payload = Buffer.from(
+    JSON.stringify({ role: 'admin', username, exp }),
+    'utf8'
+  ).toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', SESSION_SIGNING_SECRET)
+    .update(payload)
+    .digest('base64url');
+  return `${payload}.${sig}`;
+}
+
 function parseCookies(cookieHeader: string | undefined): Record<string, string> {
   const out: Record<string, string> = {};
   if (!cookieHeader) return out;
@@ -216,8 +236,6 @@ async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '64kb' }));
-
-  const ADMIN_AUTH_EMAIL = 'rabin@admin.maayerdoya.academy';
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
@@ -278,7 +296,7 @@ async function startServer() {
       res.json({ authenticated: false });
       return;
     }
-    res.json({ authenticated: true, portalKey });
+    res.json({ authenticated: true, portalKey, token: rawToken });
   });
 
   app.post('/api/auth/student-session', (req, res) => {
@@ -297,7 +315,7 @@ async function startServer() {
       'Set-Cookie',
       `${STUDENT_SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=${STUDENT_SESSION_TTL_SEC}; HttpOnly; Secure; SameSite=None; Partitioned`
     );
-    res.json({ ok: true });
+    res.json({ ok: true, token });
   });
 
   app.post('/api/auth/student-logout', (req, res) => {
@@ -314,12 +332,13 @@ async function startServer() {
 
   app.get('/api/auth/admin-status', (_req, res) => {
     const envPassword = process.env.ADMIN_PASSWORD?.trim();
+    const envUsername = getConfiguredUsername();
     const claim = readClaimRecord();
     const mode = envPassword ? 'env' : claim ? 'claimed' : 'unclaimed';
     res.json({
       configured: mode !== 'unclaimed',
       mode,
-      username: getConfiguredUsername(),
+      username: envPassword ? envUsername || 'Rabin' : claim?.username || envUsername || 'Rabin',
     });
   });
 
@@ -345,27 +364,36 @@ async function startServer() {
     const username = typeof body.username === 'string' ? body.username.trim() : '';
     const password = typeof body.password === 'string' ? body.password : '';
 
-    const expectedUser = getConfiguredUsername();
-    if (!username || username.toLowerCase() !== expectedUser.toLowerCase()) {
+    const forcedUser = getConfiguredUsername();
+    if (forcedUser && username.toLowerCase() !== forcedUser.toLowerCase()) {
       res.status(400).json({
         ok: false,
-        message: `Initial administrator username must be "${expectedUser}".`,
+        message: `Initial administrator username must be "${forcedUser}".`,
       });
       return;
     }
 
-    if (password.length < 8 || password.length > 128) {
+    if (username.length < 2 || username.length > 64 || !/^[a-zA-Z0-9._@-]+$/.test(username)) {
       res.status(400).json({
         ok: false,
-        message: 'Password must be between 8 and 128 characters.',
+        message: 'Username must be 2–64 characters (letters, numbers, dot, underscore, or hyphen).',
       });
       return;
     }
 
+    if (password.length < 6 || password.length > 128) {
+      res.status(400).json({
+        ok: false,
+        message: 'Password must be between 6 and 128 characters.',
+      });
+      return;
+    }
+
+    const savedUsername = forcedUser || username;
     const salt = crypto.randomBytes(16).toString('hex');
     const hash = crypto.scryptSync(password, salt, 64).toString('hex');
     const record: ClaimRecord = {
-      username: expectedUser,
+      username: savedUsername,
       salt,
       hash,
       createdAt: new Date().toISOString(),
@@ -373,12 +401,16 @@ async function startServer() {
 
     fs.writeFileSync(CLAIM_FILE, JSON.stringify(record, null, 2), { mode: 0o600 });
 
-    const authResult = await ensureFirebaseAuthAccount(ADMIN_AUTH_EMAIL, password);
+    const authEmail = usernameToAdminEmail(savedUsername);
+    const authResult = await ensureFirebaseAuthAccount(authEmail, password);
+    const adminToken = signAdminSessionToken(savedUsername);
     res.json({
       ok: true,
-      authEmail: ADMIN_AUTH_EMAIL,
+      username: savedUsername,
+      authEmail,
       emailAuthEnabled: authResult.emailAuthEnabled,
       errorCode: authResult.errorCode,
+      adminToken,
     });
   });
 
@@ -392,40 +424,64 @@ async function startServer() {
       return;
     }
 
-    const expectedUser = getConfiguredUsername();
-    if (username.toLowerCase() !== expectedUser.toLowerCase()) {
-      res.status(401).json({ ok: false, message: 'Invalid administrator credentials.' });
-      return;
-    }
-
-    const envPassword = process.env.ADMIN_PASSWORD?.trim();
-    const claim = readClaimRecord();
-
-    let verified = false;
-    if (envPassword) {
-      verified = timingSafeStringEqual(password, envPassword);
-    } else if (claim) {
-      verified = verifyPasswordHash(password, claim);
-    } else {
-      res.status(428).json({
+    const rateKey = `${getClientIp(req)}::ADMIN::${username.toLowerCase()}`;
+    const rateCheck = checkRateLimit(rateKey);
+    if (!rateCheck.allowed) {
+      res.status(429).json({
         ok: false,
-        code: 'ADMIN_UNCLAIMED',
-        message: 'Initial administrator password must be claimed first.',
+        message: `Too many failed admin login attempts. Try again in ${rateCheck.retryAfterSec} seconds.`,
       });
       return;
     }
 
-    if (!verified) {
-      res.status(401).json({ ok: false, message: 'Invalid administrator credentials.' });
+    const envPassword = process.env.ADMIN_PASSWORD?.trim();
+    const envUsername = getConfiguredUsername() || 'Rabin';
+    const claim = readClaimRecord();
+
+    if (!envPassword && !claim) {
+      res.status(428).json({
+        ok: false,
+        code: 'ADMIN_UNCLAIMED',
+        message: 'Initial administrator username and password have not been set yet.',
+      });
       return;
     }
 
-    const authResult = await ensureFirebaseAuthAccount(ADMIN_AUTH_EMAIL, password);
+    const expectedUser = envPassword ? envUsername : claim!.username;
+    const userMatch =
+      username.toLowerCase() === expectedUser.toLowerCase() ||
+      usernameToAdminEmail(username) === usernameToAdminEmail(expectedUser);
+
+    let verified = false;
+    if (userMatch) {
+      verified = envPassword
+        ? timingSafeStringEqual(password, envPassword)
+        : verifyPasswordHash(password, claim!);
+    }
+
+    if (!verified) {
+      const now = Date.now();
+      const existing = loginAttempts.get(rateKey);
+      if (!existing || now - existing.windowStart > RATE_WINDOW_MS) {
+        loginAttempts.set(rateKey, { failures: 1, windowStart: now });
+      } else {
+        existing.failures += 1;
+      }
+      res.status(401).json({ ok: false, message: 'Invalid administrator username or password.' });
+      return;
+    }
+
+    loginAttempts.delete(rateKey);
+    const authEmail = usernameToAdminEmail(expectedUser);
+    const authResult = await ensureFirebaseAuthAccount(authEmail, password);
+    const adminToken = signAdminSessionToken(expectedUser);
     res.json({
       ok: true,
-      authEmail: ADMIN_AUTH_EMAIL,
+      username: expectedUser,
+      authEmail,
       emailAuthEnabled: authResult.emailAuthEnabled,
       errorCode: authResult.errorCode,
+      adminToken,
     });
   });
 
