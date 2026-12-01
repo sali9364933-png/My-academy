@@ -38,11 +38,11 @@ function createParticle(width: number, height: number, initialStart: boolean): P
 
   return {
     x: baseX,
-    y: initialStart ? -30 - Math.random() * (height * 0.75) : -50 - Math.random() * 80,
+    y: initialStart ? -10 - Math.random() * (height * 0.45) : -40 - Math.random() * 60,
     baseX,
     kind,
     scale: depth,
-    vy: (75 + Math.random() * 75) * (0.7 + depth * 0.45),
+    vy: (105 + Math.random() * 85) * (0.75 + depth * 0.45),
     swayAmp: 8 + Math.random() * 18,
     swayFreq: 0.7 + Math.random() * 1.1,
     swayPhase: Math.random() * Math.PI * 2,
@@ -114,11 +114,16 @@ function drawBond(
   ctx.stroke();
 }
 
-function drawParticle(ctx: CanvasRenderingContext2D, p: Particle, timeSec: number) {
+function drawParticle(
+  ctx: CanvasRenderingContext2D,
+  p: Particle,
+  timeSec: number,
+  fadeMultiplier: number
+) {
   ctx.save();
   ctx.translate(p.x, p.y);
   ctx.scale(p.scale, p.scale);
-  ctx.globalAlpha = p.opacity;
+  ctx.globalAlpha = p.opacity * fadeMultiplier;
 
   if (p.kind === 'atom') {
     const orbits = [0, Math.PI / 3, (2 * Math.PI) / 3];
@@ -163,18 +168,18 @@ function drawParticle(ctx: CanvasRenderingContext2D, p: Particle, timeSec: numbe
     drawBond(ctx, 0, 0, h1x, h1y, 'rgba(226,232,240,0.75)');
     drawBond(ctx, 0, 0, h2x, h2y, 'rgba(226,232,240,0.75)');
     drawSphere(ctx, 0, 0, 5.2, p.hueColor);
-    ctx.globalAlpha = p.opacity;
+    ctx.globalAlpha = p.opacity * fadeMultiplier;
     drawSphere(ctx, h1x, h1y, 3.2, '#E0F2FE');
-    ctx.globalAlpha = p.opacity;
+    ctx.globalAlpha = p.opacity * fadeMultiplier;
     drawSphere(ctx, h2x, h2y, 3.2, '#E0F2FE');
   } else if (p.kind === 'co2') {
     ctx.rotate(p.rotation);
     drawBond(ctx, -14, 0, 0, 0, 'rgba(226,232,240,0.75)', true);
     drawBond(ctx, 0, 0, 14, 0, 'rgba(226,232,240,0.75)', true);
     drawSphere(ctx, 0, 0, 4.8, p.secondaryColor);
-    ctx.globalAlpha = p.opacity;
+    ctx.globalAlpha = p.opacity * fadeMultiplier;
     drawSphere(ctx, -14, 0, 4.1, p.hueColor);
-    ctx.globalAlpha = p.opacity;
+    ctx.globalAlpha = p.opacity * fadeMultiplier;
     drawSphere(ctx, 14, 0, 4.1, p.hueColor);
   } else if (p.kind === 'methane') {
     ctx.rotate(p.rotation);
@@ -189,7 +194,7 @@ function drawParticle(ctx: CanvasRenderingContext2D, p: Particle, timeSec: numbe
     }
     drawSphere(ctx, 0, 0, 5.0, p.hueColor);
     for (const [ax, ay] of arms) {
-      ctx.globalAlpha = p.opacity;
+      ctx.globalAlpha = p.opacity * fadeMultiplier;
       drawSphere(ctx, ax, ay, 3.0, p.secondaryColor);
     }
   } else if (p.kind === 'benzene') {
@@ -227,12 +232,16 @@ function drawParticle(ctx: CanvasRenderingContext2D, p: Particle, timeSec: numbe
     ctx.rotate(p.rotation);
     drawBond(ctx, -8, 0, 8, 0, 'rgba(226,232,240,0.75)', true);
     drawSphere(ctx, -8, 0, 4.4, p.hueColor);
-    ctx.globalAlpha = p.opacity;
+    ctx.globalAlpha = p.opacity * fadeMultiplier;
     drawSphere(ctx, 8, 0, 4.4, p.secondaryColor);
   }
 
   ctx.restore();
 }
+
+const ENTRY_DELAY_MS = 3000;
+const RAIN_DURATION_MS = 10000;
+const FADE_OUT_MS = 1500;
 
 export function AtomMoleculeRain() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -244,12 +253,19 @@ export function AtomMoleculeRain() {
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (prefersReduced) return;
 
-    // Start the rain 3 seconds after entering the website
-    const timer = window.setTimeout(() => {
+    // Start the rain 3 seconds after entering the website, then stop after 10 seconds
+    const startTimer = window.setTimeout(() => {
       setRainActive(true);
-    }, 3000);
+    }, ENTRY_DELAY_MS);
 
-    return () => window.clearTimeout(timer);
+    const stopTimer = window.setTimeout(() => {
+      setRainActive(false);
+    }, ENTRY_DELAY_MS + RAIN_DURATION_MS);
+
+    return () => {
+      window.clearTimeout(startTimer);
+      window.clearTimeout(stopTimer);
+    };
   }, []);
 
   useEffect(() => {
@@ -283,12 +299,23 @@ export function AtomMoleculeRain() {
     );
 
     let rafId = 0;
-    let lastTime = performance.now();
+    const rainStart = performance.now();
+    let lastTime = rainStart;
 
     const frame = (now: number) => {
+      const elapsed = now - rainStart;
+      if (elapsed >= RAIN_DURATION_MS) {
+        ctx.clearRect(0, 0, width, height);
+        setRainActive(false);
+        return;
+      }
+
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
       const timeSec = now / 1000;
+
+      const remaining = RAIN_DURATION_MS - elapsed;
+      const fadeMultiplier = remaining < FADE_OUT_MS ? Math.max(0, remaining / FADE_OUT_MS) : 1;
 
       ctx.clearRect(0, 0, width, height);
 
@@ -299,10 +326,14 @@ export function AtomMoleculeRain() {
         p.x = p.baseX + Math.sin(timeSec * p.swayFreq + p.swayPhase) * p.swayAmp;
 
         if (p.y > height + 65) {
-          particles[i] = createParticle(width, height, false);
+          if (remaining > FADE_OUT_MS) {
+            particles[i] = createParticle(width, height, false);
+          } else {
+            continue;
+          }
         }
 
-        drawParticle(ctx, p, timeSec);
+        drawParticle(ctx, p, timeSec, fadeMultiplier);
       }
 
       rafId = window.requestAnimationFrame(frame);
