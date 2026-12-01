@@ -240,7 +240,7 @@ function drawParticle(
 }
 
 const ENTRY_DELAY_MS = 3000;
-const RAIN_DURATION_MS = 10000;
+const RAIN_DURATION_MS = 15000;
 const FADE_OUT_MS = 1500;
 
 export function AtomMoleculeRain() {
