@@ -29,8 +29,10 @@ import type {
   AdmissionRecord,
   AnnouncementRecord,
   BatchId,
+  DeviceCategory,
   HomeworkRecord,
   RoutineRecord,
+  SiteVisitRecord,
   StudentInviteRecord,
   StudentProfile,
   SubjectName,
@@ -1848,5 +1850,107 @@ export async function deleteAnnouncement(announcementId: string): Promise<void> 
     await deleteDoc(doc(db, 'announcements', announcementId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `announcements/${announcementId}`);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Website Visits & Device Analytics
+// ---------------------------------------------------------------------------
+export async function recordSiteVisit(input: {
+  visitId: string;
+  visitorKey: string;
+  deviceName: string;
+  deviceType: DeviceCategory;
+  os: string;
+  browser: string;
+  path: string;
+}): Promise<void> {
+  const visitId = input.visitId.trim().slice(0, 64);
+  const visitorKey = input.visitorKey.trim().slice(0, 64);
+  const deviceName = (input.deviceName.trim() || 'Unknown Device').slice(0, 120).padEnd(2, ' ');
+  const os = (input.os.trim() || 'Unknown').slice(0, 40).padEnd(2, ' ');
+  const browser = (input.browser.trim() || 'Browser').slice(0, 40).padEnd(2, ' ');
+  const path = (input.path.trim() || '/').slice(0, 120);
+
+  if (!/^[a-zA-Z0-9_-]{8,64}$/.test(visitId) || !/^[a-zA-Z0-9_-]{8,64}$/.test(visitorKey)) {
+    return;
+  }
+
+  try {
+    await setDoc(doc(db, 'siteVisits', visitId), {
+      visitId,
+      visitorKey,
+      deviceName,
+      deviceType: input.deviceType,
+      os,
+      browser,
+      path,
+      createdAt: serverTimestamp(),
+    });
+  } catch {
+    // Non-blocking public visit telemetry
+  }
+}
+
+export function subscribeAdminSiteVisits(
+  onData: (items: SiteVisitRecord[]) => void,
+  onError: (err: Error) => void
+): Unsubscribe {
+  const q = query(collection(db, 'siteVisits'), orderBy('createdAt', 'desc'));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: SiteVisitRecord[] = snap.docs.map((d) => {
+        const data = d.data();
+        const rawType = String(data.deviceType ?? 'Desktop');
+        const deviceType: DeviceCategory =
+          rawType === 'Mobile' || rawType === 'Tablet' || rawType === 'Desktop'
+            ? rawType
+            : 'Desktop';
+        return {
+          id: d.id,
+          visitId: String(data.visitId ?? d.id),
+          visitorKey: String(data.visitorKey ?? ''),
+          deviceName: String(data.deviceName ?? 'Unknown Device'),
+          deviceType,
+          os: String(data.os ?? 'Unknown'),
+          browser: String(data.browser ?? 'Browser'),
+          path: String(data.path ?? '/'),
+          createdAt: data.createdAt,
+        };
+      });
+      onData(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, 'siteVisits');
+      } catch (e) {
+        onError(e as Error);
+      }
+    }
+  );
+}
+
+export async function deleteSiteVisit(visitId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'siteVisits', visitId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `siteVisits/${visitId}`);
+  }
+}
+
+export async function clearAllSiteVisits(visitIds: string[]): Promise<void> {
+  if (visitIds.length === 0) return;
+  try {
+    for (let i = 0; i < visitIds.length; i += 400) {
+      const slice = visitIds.slice(i, i + 400);
+      const batch = writeBatch(db);
+      for (const id of slice) {
+        batch.delete(doc(db, 'siteVisits', id));
+      }
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, 'siteVisits');
   }
 }

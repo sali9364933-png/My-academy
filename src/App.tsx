@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { HelicopterBanner } from './components/HelicopterBanner';
 import { ProtectedRoute } from './components/ProtectedRoute';
+import { VisitTracker } from './components/VisitTracker';
 import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import { AdminLayout } from './layouts/AdminLayout';
@@ -15,6 +16,7 @@ import { AdminHomeworkPage } from './pages/admin/AdminHomeworkPage';
 import { AdminLoginPage } from './pages/admin/AdminLoginPage';
 import { AdminRoutinesPage } from './pages/admin/AdminRoutinesPage';
 import { AdminStudentsPage } from './pages/admin/AdminStudentsPage';
+import { AdminVisitorsPage } from './pages/admin/AdminVisitorsPage';
 import { HomePage } from './pages/public/HomePage';
 import { PublicNoticesPage } from './pages/public/PublicNoticesPage';
 import { StudentDashboardPage } from './pages/student/StudentDashboardPage';
@@ -30,6 +32,7 @@ export default function App() {
       <ToastProvider>
         <AuthProvider>
           <BrowserRouter>
+            <VisitTracker />
             <HelicopterBanner />
             <Routes>
               {/* Public Website */}
@@ -75,6 +78,7 @@ export default function App() {
                 <Route path="homework" element={<AdminHomeworkPage />} />
                 <Route path="announcements" element={<AdminAnnouncementsPage />} />
                 <Route path="notices" element={<AdminAnnouncementsPage />} />
+                <Route path="visitors" element={<AdminVisitorsPage />} />
               </Route>
 
               {/* Catch-all fallback */}

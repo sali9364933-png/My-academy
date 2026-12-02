@@ -113,4 +113,28 @@ export const DIRTY_DOZEN_PAYLOADS = [
     },
     expected: 'PERMISSION_DENIED',
   },
+  {
+    name: '13. Student or anonymous caller listing /siteVisits',
+    operation: 'list',
+    path: 'siteVisits',
+    auth: { uid: 'stu_uid_1', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '14. Shadow field injection on /siteVisits create',
+    operation: 'create',
+    path: 'siteVisits/VIS-TEST0001',
+    auth: null,
+    payload: {
+      visitId: 'VIS-TEST0001',
+      visitorKey: 'VKEY-TEST0001',
+      deviceName: 'Android Phone (Chrome)',
+      deviceType: 'Mobile',
+      os: 'Android',
+      browser: 'Chrome',
+      path: '/',
+      isAdmin: true,
+    },
+    expected: 'PERMISSION_DENIED',
+  },
 ];

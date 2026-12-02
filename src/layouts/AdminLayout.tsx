@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  MonitorSmartphone,
   Users,
   X,
 } from 'lucide-react';
@@ -28,6 +29,7 @@ export function AdminLayout() {
     { to: '/admin/routines', label: 'Class Routines', icon: CalendarClock },
     { to: '/admin/homework', label: 'PDF Homework', icon: FileText },
     { to: '/admin/announcements', label: 'Notice Board', icon: Bell },
+    { to: '/admin/visitors', label: 'Visitors & Devices', icon: MonitorSmartphone },
   ];
 
   const handleLogout = async () => {

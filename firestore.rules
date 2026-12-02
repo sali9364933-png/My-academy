@@ -281,6 +281,19 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidSiteVisitCreate(data, visitId) {
+      return data.keys().hasAll(['visitId', 'visitorKey', 'deviceName', 'deviceType', 'os', 'browser', 'path', 'createdAt'])
+        && data.keys().hasOnly(['visitId', 'visitorKey', 'deviceName', 'deviceType', 'os', 'browser', 'path', 'createdAt'])
+        && data.visitId is string && data.visitId == visitId && isValidId(data.visitId) && data.visitId.size() >= 8 && data.visitId.size() <= 64
+        && data.visitorKey is string && data.visitorKey.size() >= 8 && data.visitorKey.size() <= 64 && data.visitorKey.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.deviceName is string && data.deviceName.size() >= 2 && data.deviceName.size() <= 120
+        && data.deviceType in ['Mobile', 'Tablet', 'Desktop']
+        && data.os is string && data.os.size() >= 2 && data.os.size() <= 40
+        && data.browser is string && data.browser.size() >= 2 && data.browser.size() <= 40
+        && data.path is string && data.path.size() >= 1 && data.path.size() <= 120
+        && data.createdAt == request.time;
+    }
+
     // ---------------------------------------------------------
     // Collection Rules
     // ---------------------------------------------------------
@@ -653,6 +666,15 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'targetType', 'targetBatchId', 'priority', 'published', 'updatedAt']);
       allow delete: if isValidId(announcementId) && isAdmin();
+    }
+
+    // Website Visits (Public immutable telemetry create; Admin-only read/list/delete)
+    match /siteVisits/{visitId} {
+      allow get: if isValidId(visitId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(visitId) && isValidSiteVisitCreate(incoming(), visitId);
+      allow update: if false;
+      allow delete: if isValidId(visitId) && isAdmin();
     }
   }
 }

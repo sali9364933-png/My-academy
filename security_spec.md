@@ -7,6 +7,7 @@
 4. **Public Admission Validation**: Public admission submissions (`create` on `/admissions/{id}`) must contain only the 3 allowed fields (`studentName`, `phone`, `address`) plus system-validated fields (`applicationId`, `status: 'pending'`, `createdAt == request.time`, `updatedAt == request.time`). Self-approval (`status: 'approved'`) is blocked.
 5. **Batch-Scoped Academic Content**: Students may only read published `routines`, `homework`, and `announcements` matching their own enrolled `batchId` (or `targetType == 'all'` for announcements).
 6. **Temporal Integrity**: `createdAt` and `updatedAt` must equal `request.time` on creation, `createdAt` is immutable on update, and `updatedAt` must equal `request.time` on update.
+7. **Site Visit Telemetry Integrity**: Public visitors may only create immutable `/siteVisits/{visitId}` entries containing non-PII device metadata (`visitId`, `visitorKey`, `deviceName`, `deviceType`, `os`, `browser`, `path`, `createdAt == request.time`). Only `isAdmin()` may read, list, or delete visit records; updates are disabled.
 
 ## 2. The "Dirty Dozen" Adversarial Payloads
 1. **Unauthenticated Student Read**: Anonymous `get(/students/stu_1)` -> `PERMISSION_DENIED`.
@@ -21,3 +22,5 @@
 10. **Cross-Batch Routine Scraping**: Student in `SSC_2028` attempts `get(/routines/hsc_routine_1)` -> `PERMISSION_DENIED`.
 11. **Unpublished Homework Leak**: Student in `SSC_2028` attempts `get(/homework/draft_hw)` where `published == false` -> `PERMISSION_DENIED`.
 12. **Resource Exhaustion / ID Poisoning**: Oversized document ID (>128 chars) or 50KB string in `studentName` -> `PERMISSION_DENIED`.
+13. **Public Site Visit Read / Scrape**: Unauthenticated caller or student attempts `list(/siteVisits)` -> `PERMISSION_DENIED`.
+14. **Site Visit Shadow Field / Mutation**: Unauthenticated caller adds `{ isAdmin: true }` to `/siteVisits/{id}` or tries `update` -> `PERMISSION_DENIED`.

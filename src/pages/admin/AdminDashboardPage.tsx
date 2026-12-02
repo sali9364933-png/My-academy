@@ -11,6 +11,7 @@ import {
   Clock,
   FileText,
   GraduationCap,
+  MonitorSmartphone,
   ShieldPlus,
   UserPlus,
   Users,
@@ -24,6 +25,7 @@ import {
   subscribeAdmissions,
   subscribeAdminHomework,
   subscribeAdminRoutines,
+  subscribeAdminSiteVisits,
   subscribeAllStudents,
   subscribeStudentInvites,
 } from '../../services/firestoreService';
@@ -31,6 +33,7 @@ import type {
   AdmissionRecord,
   HomeworkRecord,
   RoutineRecord,
+  SiteVisitRecord,
   StudentInviteRecord,
   StudentProfile,
 } from '../../types';
@@ -50,6 +53,7 @@ export function AdminDashboardPage() {
   const [admissions, setAdmissions] = useState<AdmissionRecord[]>([]);
   const [homework, setHomework] = useState<HomeworkRecord[]>([]);
   const [routines, setRoutines] = useState<RoutineRecord[]>([]);
+  const [siteVisits, setSiteVisits] = useState<SiteVisitRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [show3DLab, setShow3DLab] = useState(true);
 
@@ -86,12 +90,17 @@ export function AdminDashboardPage() {
       (list) => setInvites(list),
       () => {}
     );
+    const u6 = subscribeAdminSiteVisits(
+      (list) => setSiteVisits(list),
+      () => {}
+    );
     return () => {
       u1();
       u2();
       u3();
       u4();
       u5();
+      u6();
     };
   }, []);
 
@@ -165,6 +174,13 @@ export function AdminDashboardPage() {
       icon: CalendarClock,
       accent: 'text-[#10B981]',
       to: '/admin/routines',
+    },
+    {
+      label: 'Website Visits',
+      value: siteVisits.length,
+      icon: MonitorSmartphone,
+      accent: 'text-[#22D3EE]',
+      to: '/admin/visitors',
     },
   ];
 
@@ -499,6 +515,20 @@ export function AdminDashboardPage() {
           <p className="mt-1 text-xs text-slate-300 leading-relaxed">
             Broadcast notices to all students on the Notice Board or target a specific SSC/HSC
             batch.
+          </p>
+        </Link>
+
+        <Link
+          to="/admin/visitors"
+          className="rounded-2xl border border-[#22D3EE]/35 bg-[#0D1525] p-6 hover:border-[#22D3EE] transition-colors"
+        >
+          <MonitorSmartphone className="h-6 w-6 text-[#22D3EE]" />
+          <h2 className="mt-3 font-display text-lg font-semibold text-white">
+            Visitors &amp; Device Names
+          </h2>
+          <p className="mt-1 text-xs text-slate-300 leading-relaxed">
+            {siteVisits.length} total visits recorded
+            {siteVisits.length > 0 ? ` · Latest: ${siteVisits[0].deviceName}` : ''}
           </p>
         </Link>
       </div>

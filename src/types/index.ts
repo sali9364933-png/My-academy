@@ -149,3 +149,17 @@ export interface AnnouncementRecord {
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
+
+export type DeviceCategory = 'Mobile' | 'Tablet' | 'Desktop';
+
+export interface SiteVisitRecord {
+  id: string;
+  visitId: string;
+  visitorKey: string;
+  deviceName: string;
+  deviceType: DeviceCategory;
+  os: string;
+  browser: string;
+  path: string;
+  createdAt?: Timestamp;
+}
