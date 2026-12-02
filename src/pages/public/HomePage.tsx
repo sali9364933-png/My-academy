@@ -278,7 +278,7 @@ export function HomePage() {
               <div className="rounded-2xl border border-[#22D3EE]/30 bg-[#0D1525] p-5 flex flex-col sm:flex-row items-center sm:items-start gap-5">
                 <img
                   src="/assets/aistudio/1796057166386_7bb98cc5.jpg"
-                  alt="Sir Robin — Senior Science Instructor at Maayer Doya Academy"
+                  alt="Sir Rabin — Senior Science Instructor at Maayer Doya Academy"
                   className="h-28 w-28 sm:h-32 sm:w-32 rounded-2xl object-cover object-top border border-[#22D3EE]/40 shrink-0 shadow-lg"
                 />
                 <div className="text-center sm:text-left space-y-1.5">
@@ -286,7 +286,7 @@ export function HomePage() {
                     Academy Instructor · একাডেমির শিক্ষক (স্যার)
                   </p>
                   <h3 className="font-display text-xl font-bold text-white">
-                    Sir Robin <span className="font-bengali text-base font-semibold text-slate-300">(রবিন স্যার)</span>
+                    Sir Rabin <span className="font-bengali text-base font-semibold text-slate-300">(রবিন স্যার)</span>
                   </h3>
                   <p className="text-xs font-medium text-[#A855F7]">
                     Physics, Chemistry &amp; Science Mentor · SSC &amp; HSC

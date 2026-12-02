@@ -93,13 +93,13 @@ export function StudentDashboardPage() {
         <div className="mt-5 pt-4 border-t border-white/10 flex items-center gap-3.5">
           <img
             src="/assets/aistudio/1796057166386_7bb98cc5.jpg"
-            alt="Sir Robin — Academy Science Instructor"
+            alt="Sir Rabin — Academy Science Instructor"
             className="h-12 w-12 rounded-xl object-cover object-top border border-[#22D3EE]/40 shrink-0"
           />
           <div className="min-w-0">
             <p className="text-xs text-[#22D3EE]">Academy Instructor · আপনার শিক্ষক (স্যার)</p>
             <p className="text-sm font-semibold text-white">
-              Sir Robin <span className="font-bengali text-xs text-slate-300">(রবিন স্যার)</span>
+              Sir Rabin <span className="font-bengali text-xs text-slate-300">(রবিন স্যার)</span>
             </p>
           </div>
         </div>

@@ -56,7 +56,7 @@ export function AdminDashboardPage() {
   const [showSyncAdmin, setShowSyncAdmin] = useState(false);
   const [adminAddMode, setAdminAddMode] = useState<'credentials' | 'google'>('credentials');
   const [syncUsername, setSyncUsername] = useState('Rabin');
-  const [syncName, setSyncName] = useState('Sir Robin');
+  const [syncName, setSyncName] = useState('Sir Rabin');
   const [syncEmail, setSyncEmail] = useState('');
   const [syncPassword, setSyncPassword] = useState('');
   const [syncing, setSyncing] = useState(false);
@@ -301,7 +301,7 @@ export function AdminDashboardPage() {
               maxLength={100}
               value={syncName}
               onChange={(e) => setSyncName(e.target.value)}
-              placeholder="Display Name (e.g. Sir Robin)"
+              placeholder="Display Name (e.g. Sir Rabin)"
               className="rounded-lg border border-white/15 bg-[#070B14] px-3 py-2 text-xs text-white focus:border-[#A855F7] focus:outline-none"
             />
             {adminAddMode === 'credentials' ? (
@@ -321,7 +321,7 @@ export function AdminDashboardPage() {
                 required
                 value={syncEmail}
                 onChange={(e) => setSyncEmail(e.target.value)}
-                placeholder="Teacher Gmail (e.g. robin@gmail.com)"
+                placeholder="Teacher Gmail (e.g. rabin@gmail.com)"
                 className="rounded-lg border border-white/15 bg-[#070B14] px-3 py-2 text-xs text-white focus:border-[#A855F7] focus:outline-none"
               />
             )}

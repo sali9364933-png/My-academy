@@ -43,7 +43,7 @@ export function AcademyFooter() {
 
         <div className="mt-8 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-sm">
           <p className="text-slate-300 font-medium">
-            This Website Powered By Safiul Islam and Sir Robin
+            This Website Powered By Safiul Islam and Sir Rabin
           </p>
 
           <a

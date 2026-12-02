@@ -100,7 +100,7 @@ export function AdminRoutinesPage() {
   const [classDay, setClassDay] = useState<BangladeshWeekdayValue>(() => getCurrentBangladeshDay());
   const [startTime, setStartTime] = useState('16:00');
   const [endTime, setEndTime] = useState('17:30');
-  const [teacherName, setTeacherName] = useState('Sir Robin');
+  const [teacherName, setTeacherName] = useState('Sir Rabin');
   const [instructions, setInstructions] = useState('');
   const [published, setPublished] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -138,7 +138,7 @@ export function AdminRoutinesPage() {
     setClassDay(getCurrentBangladeshDay());
     setStartTime('16:00');
     setEndTime('17:30');
-    setTeacherName('Sir Robin');
+    setTeacherName('Sir Rabin');
     setInstructions('');
     setPublished(true);
     setModalOpen(true);
