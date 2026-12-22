@@ -4,7 +4,6 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { handleAiAssistantHttp } from './api/_shared/aiAssistantCore.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -583,20 +582,6 @@ async function startServer() {
       console.error('Failed to stream homework PDF:', error);
       res.status(502).json({ ok: false, message: 'Unable to retrieve homework PDF from Firestore.' });
     }
-  });
-
-  // Floating Student AI Study Helper (shared handler for Express & Vercel)
-  app.post('/api/ai-assistant', async (req, res) => {
-    await handleAiAssistantHttp(req, res);
-  });
-
-  // Never fall through to HTML index.html for unknown /api/* requests
-  app.all('/api/*', (_req, res) => {
-    res.status(404).json({
-      ok: false,
-      code: 'API_NOT_FOUND',
-      message: 'API route not found.',
-    });
   });
 
   const isProd = process.env.NODE_ENV === 'production';

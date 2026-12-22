@@ -1,6 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { FloatingAiHelper } from './components/FloatingAiHelper';
 import { HelicopterBanner } from './components/HelicopterBanner';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { VisitTracker } from './components/VisitTracker';
@@ -35,7 +34,6 @@ export default function App() {
           <BrowserRouter>
             <VisitTracker />
             <HelicopterBanner />
-            <FloatingAiHelper />
             <Routes>
               {/* Public Website */}
               <Route element={<PublicLayout />}>
