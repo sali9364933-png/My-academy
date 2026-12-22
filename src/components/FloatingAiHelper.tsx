@@ -223,9 +223,38 @@ export const FloatingAiHelper: React.FC = () => {
       }
 
       if (!contentType.includes('application/json')) {
-        throw new Error(
-          'এই হোস্টিংয়ে AI সার্ভার রুটটি পাওয়া যাচ্ছে না। অনুগ্রহ করে পূর্ণ অ্যাপ সার্ভারে চেষ্টা করুন।'
-        );
+        // Fallback once to standard JSON mode in case a proxy rejects/buffers SSE streams
+        const fallbackResponse = await fetch('/api/ai-assistant', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            subject,
+            stream: false,
+            messages: nextMessages.slice(-8).map((m) => ({
+              role: m.role,
+              content: m.content,
+            })),
+          }),
+        });
+        const fallbackType = fallbackResponse.headers.get('content-type') || '';
+        if (!fallbackType.includes('application/json')) {
+          throw new Error(
+            `পাবলিশ করা সার্ভারে AI API পাওয়া যায়নি (HTTP ${fallbackResponse.status})। অনুগ্রহ করে নতুন করে Publish/Deploy করুন অথবা হোস্টিংয়ে GEMINI_API_KEY সেট করা আছে কিনা দেখুন।`
+          );
+        }
+        const fallbackData = (await fallbackResponse.json()) as {
+          ok?: boolean;
+          reply?: string;
+          message?: string;
+        };
+        if (!fallbackResponse.ok || !fallbackData.ok || !fallbackData.reply) {
+          throw new Error(
+            fallbackData.message || 'উত্তর আনতে সমস্যা হয়েছে। একটু পরে আবার চেষ্টা করুন।'
+          );
+        }
+        appendChunk(fallbackData.reply);
+        return;
       }
 
       const data = (await response.json()) as {
@@ -274,12 +303,12 @@ export const FloatingAiHelper: React.FC = () => {
   };
 
   return (
-    <div className="fixed bottom-4 right-4 z-40 flex flex-col items-end gap-3 sm:bottom-6 sm:right-6 font-bengali">
+    <div className="fixed bottom-4 right-4 z-50 flex flex-col items-end gap-3 sm:bottom-6 sm:right-6 font-bengali">
       {isOpen && (
         <section
           role="dialog"
           aria-label="স্টাডি AI সহায়ক"
-          className="flex h-[500px] max-h-[calc(100vh-6.25rem)] w-[calc(100vw-2rem)] sm:w-[368px] flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0D1525] shadow-2xl shadow-black/50"
+          className="flex h-[500px] max-h-[calc(100dvh-8.5rem)] w-[calc(100vw-2rem)] sm:w-[368px] flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0D1525] shadow-2xl shadow-black/50"
         >
           {/* Header */}
           <div className="flex items-center justify-between border-b border-white/10 bg-[#0A1120] px-4 py-3">
