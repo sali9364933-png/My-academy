@@ -1,9 +1,12 @@
 import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
 import {
+  browserLocalPersistence,
+  browserSessionPersistence,
   getAuth,
   GoogleAuthProvider,
   inMemoryPersistence,
   initializeAuth,
+  setPersistence,
   type Auth,
 } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore, type Firestore } from 'firebase/firestore';
@@ -14,6 +17,12 @@ const app: FirebaseApp = getApps().length > 0 ? getApp() : initializeApp(firebas
 
 export const db: Firestore = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth: Auth = getAuth(app);
+
+// Explicitly persist Firebase Auth sessions across full page refreshes and tab reopens
+void setPersistence(auth, browserLocalPersistence).catch(() =>
+  setPersistence(auth, browserSessionPersistence).catch(() => {})
+);
+
 export const storage: FirebaseStorage = getStorage(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });

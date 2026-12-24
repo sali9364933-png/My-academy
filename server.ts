@@ -117,8 +117,23 @@ async function ensureFirebaseAuthAccount(
 
 const STUDENT_SESSION_COOKIE = 'mda_student_session';
 const STUDENT_SESSION_TTL_SEC = 60 * 60 * 24 * 7; // 7 days
-const SESSION_SIGNING_SECRET =
-  process.env.SESSION_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
+const SESSION_SECRET_FILE = path.resolve(__dirname, '.session-secret');
+function loadOrCreateSessionSecret(): string {
+  const fromEnv = process.env.SESSION_SECRET?.trim();
+  if (fromEnv) return fromEnv;
+  try {
+    if (fs.existsSync(SESSION_SECRET_FILE)) {
+      const saved = fs.readFileSync(SESSION_SECRET_FILE, 'utf8').trim();
+      if (saved.length >= 32) return saved;
+    }
+    const generated = crypto.randomBytes(32).toString('hex');
+    fs.writeFileSync(SESSION_SECRET_FILE, generated, { mode: 0o600 });
+    return generated;
+  } catch {
+    return crypto.randomBytes(32).toString('hex');
+  }
+}
+const SESSION_SIGNING_SECRET = loadOrCreateSessionSecret();
 
 interface RateLimitEntry {
   failures: number;

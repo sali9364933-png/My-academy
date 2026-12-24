@@ -22,6 +22,43 @@ import {
 import type { AdminRecord, StudentProfile, UserRole } from '../types';
 
 const BOOTSTRAP_OWNER_EMAIL = 'asbcompany24@gmail.com';
+const STUDENT_PORTAL_KEY_STORAGE = 'mda_student_portal_key';
+const PORTAL_KEY_REGEX = /^[a-f0-9]{64}$/;
+
+function readStoredPortalKey(): string | null {
+  try {
+    const raw = window.localStorage.getItem(STUDENT_PORTAL_KEY_STORAGE)?.trim() || '';
+    return PORTAL_KEY_REGEX.test(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredPortalKey(portalKey: string): void {
+  if (!PORTAL_KEY_REGEX.test(portalKey)) return;
+  try {
+    window.localStorage.setItem(STUDENT_PORTAL_KEY_STORAGE, portalKey);
+  } catch {
+    // Ignore storage quota or private-mode restrictions
+  }
+}
+
+function clearStoredPortalKey(): void {
+  try {
+    window.localStorage.removeItem(STUDENT_PORTAL_KEY_STORAGE);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+async function getDocWithRetry(ref: ReturnType<typeof doc>): Promise<DocumentSnapshot> {
+  try {
+    return await getDoc(ref);
+  } catch {
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    return getDoc(ref);
+  }
+}
 
 function usernameToAdminEmailClient(username: string): string {
   const trimmed = username.trim().toLowerCase();
@@ -76,34 +113,66 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       const restoreTask = (async () => {
         try {
-          let portalKey = activePortalKeyRef.current;
+          let portalKey = activePortalKeyRef.current || readStoredPortalKey();
           if (!portalKey) {
-            const res = await fetch('/api/auth/student-session', { credentials: 'include' });
-            if (res.ok) {
-              const contentType = res.headers.get('content-type') || '';
-              if (contentType.includes('application/json')) {
-                const data = (await res.json()) as {
-                  authenticated?: boolean;
-                  portalKey?: string;
-                };
-                if (data.authenticated && data.portalKey) {
-                  portalKey = data.portalKey;
+            try {
+              const res = await fetch('/api/auth/student-session', { credentials: 'include' });
+              if (res.ok) {
+                const contentType = res.headers.get('content-type') || '';
+                if (contentType.includes('application/json')) {
+                  const data = (await res.json()) as {
+                    authenticated?: boolean;
+                    portalKey?: string;
+                  };
+                  if (data.authenticated && data.portalKey && PORTAL_KEY_REGEX.test(data.portalKey)) {
+                    portalKey = data.portalKey;
+                  }
                 }
               }
+            } catch {
+              // Static host (e.g. Vercel) without Express session endpoint; rely on localStorage
             }
           }
 
           if (portalKey) {
-            const profile = await fetchStudentPortalByKey(portalKey);
-            if (profile && profile.status === 'active') {
-              activePortalKeyRef.current = portalKey;
-              setRole('student');
-              setStudentProfile(profile);
+            let profile: StudentProfile | null = null;
+            let fetchedSuccessfully = false;
+            try {
+              profile = await fetchStudentPortalByKey(portalKey);
+              fetchedSuccessfully = true;
+            } catch {
+              // Retry once on transient mobile network blip during refresh
+              await new Promise((resolve) => setTimeout(resolve, 350));
+              try {
+                profile = await fetchStudentPortalByKey(portalKey);
+                fetchedSuccessfully = true;
+              } catch {
+                fetchedSuccessfully = false;
+              }
+            }
+
+            if (fetchedSuccessfully) {
+              if (profile && profile.status === 'active') {
+                activePortalKeyRef.current = portalKey;
+                writeStoredPortalKey(portalKey);
+                setRole('student');
+                setStudentProfile(profile);
+                setAdminRecord(null);
+                setAdminFirestoreAuthorized(false);
+                return;
+              }
+              // Explicitly revoked/inactive or removed by admin
+              activePortalKeyRef.current = null;
+              clearStoredPortalKey();
+            } else {
+              // Keep stored portalKey intact so next retry/refresh restores seamlessly
+              setAuthError('Unable to verify session due to a network error. Please refresh again.');
+              setRole(null);
+              setStudentProfile(null);
               setAdminRecord(null);
               setAdminFirestoreAuthorized(false);
               return;
             }
-            activePortalKeyRef.current = null;
           }
 
           setRole(null);
@@ -137,7 +206,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // 1. Check /admins/{uid}, bootstrapped owner, or pending adminInvite
         let adminSnap: DocumentSnapshot | null = null;
         try {
-          adminSnap = await getDoc(doc(db, 'admins', firebaseUser.uid));
+          adminSnap = await getDocWithRetry(doc(db, 'admins', firebaseUser.uid));
         } catch (err) {
           if (!isOwnerEmail) {
             throw err;
@@ -149,7 +218,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             () => false
           );
           if (claimedAdmin) {
-            adminSnap = await getDoc(doc(db, 'admins', firebaseUser.uid));
+            adminSnap = await getDocWithRetry(doc(db, 'admins', firebaseUser.uid));
           }
         }
         if ((adminSnap && adminSnap.exists()) || isOwnerEmail) {
@@ -163,11 +232,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
           let refreshedAdminSnap: DocumentSnapshot | null = adminSnap && adminSnap.exists() ? adminSnap : null;
           if (!refreshedAdminSnap && isOwnerEmail) {
-            refreshedAdminSnap = await getDoc(doc(db, 'admins', firebaseUser.uid)).catch(() => null);
+            refreshedAdminSnap = await getDocWithRetry(doc(db, 'admins', firebaseUser.uid)).catch(() => null);
           }
 
           const data = refreshedAdminSnap?.data();
           activePortalKeyRef.current = null;
+          clearStoredPortalKey();
           setAdminRecord({
             uid: firebaseUser.uid,
             username: String(data?.username ?? (isOwnerEmail ? 'OwnerAdmin' : 'Admin')),
@@ -184,16 +254,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
 
         // 2. Check /students/{uid} or auto-claim matching Gmail invite
-        let studentSnap = await getDoc(doc(db, 'students', firebaseUser.uid));
+        let studentSnap = await getDocWithRetry(doc(db, 'students', firebaseUser.uid));
         if (!studentSnap.exists() && firebaseUser.email && firebaseUser.emailVerified) {
           const claimed = await claimMatchingEmailInviteForGoogleUser(firebaseUser).catch(
             () => false
           );
           if (claimed) {
-            studentSnap = await getDoc(doc(db, 'students', firebaseUser.uid));
+            studentSnap = await getDocWithRetry(doc(db, 'students', firebaseUser.uid));
           }
         }
         if (studentSnap.exists()) {
+          activePortalKeyRef.current = null;
+          clearStoredPortalKey();
           const s = studentSnap.data();
           setStudentProfile({
             uid: firebaseUser.uid,
@@ -314,6 +386,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     activePortalKeyRef.current = verified.portalKey;
+    writeStoredPortalKey(verified.portalKey);
     setRole('student');
     setStudentProfile(verified.profile);
     setAdminRecord(null);
@@ -491,6 +564,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = useCallback(async () => {
     activePortalKeyRef.current = null;
+    clearStoredPortalKey();
     void fetch('/api/auth/student-logout', {
       method: 'POST',
       credentials: 'include',
